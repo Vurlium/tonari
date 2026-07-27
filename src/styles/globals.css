@@ -1,0 +1,375 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-washi: var(--washi);
+  --color-surface: var(--surface);
+  --color-surface-sunk: var(--surface-sunk);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-indigo: var(--indigo);
+  --color-indigo-600: var(--indigo-600);
+  --color-indigo-50: var(--indigo-50);
+  --color-vermilion: var(--vermilion);
+  --color-vermilion-50: var(--vermilion-50);
+  --color-gold: var(--gold);
+  --color-gold-50: var(--gold-50);
+  --color-moss: var(--moss);
+  --color-moss-50: var(--moss-50);
+  --font-sans: var(--font-en), var(--font-ja), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-display), ui-serif, serif;
+  --font-brand: var(--font-brand), ui-sans-serif, system-ui, sans-serif;
+}
+
+/* ───────────────────────────────────────────────────────────────
+   SKIN: washi (default) — warm minimal, original theme
+   ─────────────────────────────────────────────────────────────── */
+:root {
+  --washi: #faf7f2;
+  --surface: #ffffff;
+  --surface-sunk: #f3efe8;
+  --border: #e8e1d8;
+  --border-strong: #d6ccbf;
+  --ink: #1c1b19;
+  --ink-2: #5c5750;
+  --ink-3: #8c857b;
+  --indigo: #2f3e8c;
+  --indigo-600: #26327a;
+  --indigo-50: #eef0fa;
+  --vermilion: #c8553d;
+  --vermilion-50: #fbefec;
+  --gold: #d9a441;
+  --gold-50: #fbf3e2;
+  --moss: #4f7b58;
+  --moss-50: #edf3ee;
+}
+
+.dark {
+  --washi: #16150f;
+  --surface: #1f1e18;
+  --surface-sunk: #262520;
+  --border: #33312a;
+  --border-strong: #453f35;
+  --ink: #f2eee6;
+  --ink-2: #b5aea2;
+  --ink-3: #857e72;
+  --indigo: #8b9ae8;
+  --indigo-600: #7a89d8;
+  --indigo-50: #23253c;
+  --vermilion: #e8846c;
+  --vermilion-50: #3a2520;
+  --gold: #e8bc63;
+  --gold-50: #3a3020;
+  --moss: #7fb08c;
+  --moss-50: #1f2e22;
+}
+
+/* ───────────────────────────────────────────────────────────────
+   SKIN: yasashi — warm washi minimal (生成り × 墨 × 藍)
+   Traditional Japanese neutrals: no pure white, no pure black.
+   Ground is kinari/shironeri unbleached paper; type is warm sumi
+   ink. Contrast stays gentle and every neutral carries a yellow
+   bias so warm and cool accents sit in the same family.
+   ─────────────────────────────────────────────────────────────── */
+[data-skin="yasashi"] {
+  --washi: #f2ede3; /* 生成り kinari — paper ground */
+  --surface: #faf7f0; /* 白練 shironeri — panel */
+  --surface-sunk: #e9e3d6;
+  --border: #ded7c7; /* warm hairline */
+  --border-strong: #bcb2a0; /* structure without harshness */
+  --ink: #423d35; /* 墨 sumi — warm, never #000 */
+  --ink-2: #6e6659;
+  --ink-3: #7d7466;
+  --indigo: #45526e; /* 藍 ai, muted — the classic kinari pairing */
+  --indigo-600: #38435c;
+  --indigo-50: #e3e4e7;
+  --vermilion: #a8573f; /* 弁柄 bengara — earthen red */
+  --vermilion-50: #f2e5dd;
+  --gold: #a8823c; /* 黄土 oudo */
+  --gold-50: #f2ebd8;
+  --moss: #64795a; /* 松葉 matsuba, muted */
+  --moss-50: #e6eadf;
+}
+
+[data-skin="yasashi"].dark {
+  --washi: #1a1714; /* 黒茶 — warm charcoal, not neutral black */
+  --surface: #221e1a;
+  --surface-sunk: #2a2521;
+  --border: #362f28;
+  --border-strong: #4e453a;
+  --ink: #efe9dd;
+  --ink-2: #b8ae9e;
+  --ink-3: #8b8272;
+  --indigo: #97a3be;
+  --indigo-600: #aab5cc;
+  --indigo-50: #23262e;
+  --vermilion: #ce8a72;
+  --vermilion-50: #2e211b;
+  --gold: #c9a465;
+  --gold-50: #2b2418;
+  --moss: #94a886;
+  --moss-50: #1e241a;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    @apply scroll-smooth;
+  }
+
+  body {
+    @apply bg-washi text-ink antialiased;
+    min-height: 100dvh;
+  }
+
+  .font-en {
+    font-family: var(--font-en), ui-sans-serif, system-ui, sans-serif;
+  }
+
+  .font-ja {
+    font-family: var(--font-ja), ui-sans-serif, system-ui, sans-serif;
+  }
+
+  .font-display {
+    font-family: var(--font-display), ui-serif, serif;
+  }
+
+  .font-brand {
+    font-family: var(--font-brand), ui-sans-serif, system-ui, sans-serif;
+  }
+}
+
+/* Editorial eyebrow label — same tracked-caps gesture as the wordmark,
+   so it shares the brand face rather than the body face */
+.eyebrow {
+  font-family: var(--font-brand), ui-sans-serif, system-ui, sans-serif;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+/* ───────────────────────────────────────────────────────────────
+   yasashi skin: shape + typography refinements
+   Scoped entirely under [data-skin="yasashi"] so switching back to
+   the washi skin restores the original look with zero side effects.
+   ─────────────────────────────────────────────────────────────── */
+
+/* ── Silhouette: 角丸 kadomaru ────────────────────────────────────
+   Gentle tone asks for gentle geometry. One monotonic radius scale so
+   nothing reads as an accidental default: the further out the surface,
+   the softer the corner, and nested corners always sit tighter than
+   their parent. Generous rather than timid — a shy 3px radius is what
+   makes an interface look unconsidered. */
+[data-skin="yasashi"] {
+  --r-sheet: 22px;
+  --r-panel: 18px;
+  --r-card: 14px;
+  --r-control: 12px;
+  --r-inner: 10px;
+  --r-chip: 8px;
+}
+
+[data-skin="yasashi"] .rounded-t-3xl,
+[data-skin="yasashi"] .rounded-t-2xl {
+  border-radius: var(--r-sheet) var(--r-sheet) 0 0;
+}
+[data-skin="yasashi"] .rounded-2xl {
+  border-radius: var(--r-panel);
+}
+[data-skin="yasashi"] .rounded-xl {
+  border-radius: var(--r-card);
+}
+[data-skin="yasashi"] .rounded-lg {
+  border-radius: var(--r-control);
+}
+[data-skin="yasashi"] .rounded-md {
+  border-radius: var(--r-inner);
+}
+[data-skin="yasashi"] .rounded-sm,
+[data-skin="yasashi"] .rounded {
+  border-radius: var(--r-chip);
+}
+
+[data-skin="yasashi"] button,
+[data-skin="yasashi"] input,
+[data-skin="yasashi"] select,
+[data-skin="yasashi"] textarea {
+  border-radius: var(--r-control);
+}
+
+/* Panels are the softest thing on screen, and hold everything else */
+[data-skin="yasashi"] .tnr-card {
+  border-radius: var(--r-panel);
+}
+
+/* Pills stay pills: tags, avatars, dials, toggles */
+[data-skin="yasashi"] .rounded-full,
+[data-skin="yasashi"] [role="switch"],
+[data-skin="yasashi"] [role="switch"] > span {
+  border-radius: 9999px;
+}
+
+/* True squircle where supported. A superellipse eases into its corner
+   instead of snapping from straight edge to circular arc, and that
+   continuity is what reads as soft rather than merely rounded.
+   Chromium 139+ only; elsewhere it falls back to the plain radii above. */
+@supports (corner-shape: squircle) {
+  [data-skin="yasashi"] .tnr-card,
+  [data-skin="yasashi"] .rounded-2xl,
+  [data-skin="yasashi"] .rounded-xl,
+  [data-skin="yasashi"] .rounded-lg,
+  [data-skin="yasashi"] .rounded-md,
+  [data-skin="yasashi"] button,
+  [data-skin="yasashi"] input,
+  [data-skin="yasashi"] select,
+  [data-skin="yasashi"] textarea {
+    corner-shape: squircle;
+  }
+
+  /* Pills and dials must stay truly circular */
+  [data-skin="yasashi"] .rounded-full,
+  [data-skin="yasashi"] [role="switch"],
+  [data-skin="yasashi"] [role="switch"] > span {
+    corner-shape: round;
+  }
+}
+
+/* ── 陰翳 in'ei: the ground must hold a fall of light ─────────────
+   Tanizaki's argument in 陰翳礼讃 is that Japanese beauty appears in
+   gradations of dim light, not even illumination — lacquer and gold
+   leaf are made to glow because light crosses them unevenly. A single
+   flat fill therefore reads as a void rather than as paper. The delta
+   here is only a few percent: light enters top-left like sun through a
+   shoji screen and settles into shadow bottom-right.
+
+   The first layer is 和紙の地合い — washi grain, generated with SVG
+   turbulence so it costs no asset. It sits in the background stack
+   rather than as an overlay, so it can never sit on top of text. */
+[data-skin="yasashi"] body {
+  background-color: var(--washi);
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23g)' opacity='0.055'/%3E%3C/svg%3E"),
+    radial-gradient(
+      120% 80% at 8% -12%,
+      rgba(255, 255, 252, 0.9),
+      rgba(255, 255, 252, 0) 62%
+    ),
+    radial-gradient(
+      95% 72% at 92% 112%,
+      rgba(188, 173, 148, 0.28),
+      rgba(188, 173, 148, 0) 66%
+    );
+  background-repeat: repeat, no-repeat, no-repeat;
+  background-size: 180px 180px, auto, auto;
+  background-attachment: fixed, fixed, fixed;
+}
+
+[data-skin="yasashi"].dark body {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23g)' opacity='0.05'/%3E%3C/svg%3E"),
+    radial-gradient(
+      120% 80% at 8% -12%,
+      rgba(120, 104, 80, 0.22),
+      rgba(120, 104, 80, 0) 62%
+    ),
+    radial-gradient(
+      95% 72% at 92% 112%,
+      rgba(0, 0, 0, 0.35),
+      rgba(0, 0, 0, 0) 66%
+    );
+  background-repeat: repeat, no-repeat, no-repeat;
+  background-size: 180px 180px, auto, auto;
+  background-attachment: fixed, fixed, fixed;
+}
+
+/* 縦書き — vertical Japanese, for margin labels that occupy an empty bay */
+.tategaki {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+}
+
+/* ── 青海波 seigaiha ──────────────────────────────────────────────
+   The overlapping wave scale, traditionally indigo on cream. Density
+   is what makes komon look touristy, so this stays under 6% and is
+   used on exactly one section. Parent needs `relative overflow-hidden`. */
+.komon-seigaiha::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.07;
+  background-image:
+    radial-gradient(
+      circle at 100% 50%,
+      transparent 20%,
+      currentColor 21%,
+      currentColor 33%,
+      transparent 34%
+    ),
+    radial-gradient(
+      circle at 0% 50%,
+      transparent 20%,
+      currentColor 21%,
+      currentColor 33%,
+      transparent 34%
+    );
+  background-size: 56px 112px;
+}
+
+/* Flatten elevation — structure comes from hairlines only */
+[data-skin="yasashi"] .shadow-sm,
+[data-skin="yasashi"] .shadow-lg,
+[data-skin="yasashi"] .shadow-xl {
+  box-shadow: none;
+}
+
+/* ── Ma (間): interval as material ──────────────────────────────── */
+[data-skin="yasashi"] .tnr-card {
+  padding: 1.5rem 1.25rem;
+}
+
+[data-skin="yasashi"] body {
+  line-height: 1.75;
+}
+
+[data-skin="yasashi"] h1,
+[data-skin="yasashi"] h2,
+[data-skin="yasashi"] h3 {
+  line-height: 1.55;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+/* Quiet tracking: MUJI-range on Latin, none on Japanese */
+[data-skin="yasashi"] .font-en {
+  letter-spacing: 0.01em;
+}
+
+[data-skin="yasashi"] .eyebrow {
+  letter-spacing: 0.2em;
+  color: var(--ink-3);
+  font-weight: 500;
+}
+
+[data-skin="yasashi"] button {
+  letter-spacing: 0.02em;
+  font-weight: 500;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
