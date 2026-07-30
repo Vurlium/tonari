@@ -4,6 +4,18 @@ import {
   MASTERY_PROFILE,
   toPronunciationReport,
 } from "@/lib/fixtures";
+import {
+  evaluateToReport,
+  PronunciationApiError,
+  resolveWord,
+} from "@/lib/api/client";
+import { ttsApiUrl } from "@/lib/api/phoneme-map";
+import type { ResolveResult } from "@/lib/api/types";
+import { USE_LIVE_APIS } from "@/lib/config";
+import {
+  computeMasteryFromAttempts,
+  recordAttempt,
+} from "@/lib/storage/attempts";
 import type {
   PhonemeGroup,
   PhonemeMastery,
@@ -13,71 +25,95 @@ import type {
 import { delay, getDevDelay, maybeFail } from "./_mock";
 import { getProfile } from "./profile";
 
-/**
- * Procedure (not implemented):
- * 1. Capture audio client-side as webm/opus via MediaRecorder; downsample to 16 kHz mono PCM.
- * 2. Resolve the reference variety: input.targetAccent, else the profile's targetAccent.
- * 3. Look up the target text's phoneme sequence in the lexicon *for that variety*, not a
- *    single General American canon. The sequences genuinely differ and scoring the wrong
- *    one produces false negatives:
- *      - non-rhotic targets (uk, au) drop /r/ with no following vowel, so "car" is /kɑː/;
- *        scoring it as /kɑɹ/ penalises a correct British production
- *      - the BATH set is /ɑː/ in uk/au and /æ/ in us/ca
- *      - NURSE is /ɜː/ in uk/au and rhotic /ɝ/ in us/ca
- *      - /t/ flapping is expected in us/ca and marked in uk
- *    See lib/accents.ts variantNotesJa for the learner-facing version of this list.
- * 4. Upload to the scoring endpoint with target text and reference accent attached.
- * 5. Server runs ASR, then forced alignment against the variety's expected sequence.
- * 6. For each aligned phoneme compute Goodness of Pronunciation with per-phoneme,
- *    per-variety calibration (a GA-calibrated model over-penalises non-rhotic speech).
- * 7. When best competing phoneme is a known L1 substitution (θ→s, ɹ→ɾ, v→b, f→h),
- *    record as producedAs and derive producedKatakanaised. Do NOT flag cross-variety
- *    differences as errors — if the learner produced a valid realisation in another
- *    native variety, score it as correct and surface it as a consistency note instead.
- * 8. Extract prosody: syllable boundaries, duration, energy, F0; detect rhythm issues.
- * 9. Aggregate word scores from phoneme scores; aggregate clarity weighted by
- *    information content.
- * 10. Persist report with referenceAccent and update PhonemeMastery via EWMA.
- *     Mastery must be keyed by (phonemeGroup, accent) so switching target variety
- *     does not corrupt history — or history must be invalidated on switch.
- * 11. Feed updated weak profile into srs.nextReviewItems().
- */
+export { PronunciationApiError };
+
 export async function analyzeUtterance(
   input: UtteranceInput,
 ): Promise<PronunciationReport> {
   maybeFail();
-  const { min, max } = getDevDelay(1200, 1800);
-  await delay(min, max);
 
   const referenceAccent =
     input.targetAccent ?? (await getProfile()).targetAccent;
+
+  const userAudioUrl =
+    input.audio && input.audio.size > 0
+      ? URL.createObjectURL(input.audio)
+      : null;
+
+  if (USE_LIVE_APIS && input.audio && input.audio.size > 0) {
+    try {
+      const report = await evaluateToReport(
+        input.audio,
+        input.targetText,
+        referenceAccent,
+        userAudioUrl,
+      );
+      recordAttempt(report);
+      return report;
+    } catch (err) {
+      if (err instanceof PronunciationApiError) {
+        throw err;
+      }
+      // Fall through to fixture on unexpected errors
+    }
+  }
+
+  const { min, max } = getDevDelay(1200, 1800);
+  await delay(min, max);
 
   const result = findUtteranceResult(input.targetText);
   const report = toPronunciationReport(result);
   return {
     ...report,
     targetText: input.targetText,
-    userAudioUrl: input.audio ? URL.createObjectURL(input.audio) : report.userAudioUrl,
+    userAudioUrl: userAudioUrl ?? report.userAudioUrl,
     createdAt: new Date().toISOString(),
     referenceAccent,
   };
 }
 
-/**
- * Procedure (not implemented):
- * Aggregate PhonemeMastery from stored pronunciation reports using EWMA per phoneme group.
- */
+export async function resolvePronunciation(
+  word: string,
+): Promise<ResolveResult> {
+  if (USE_LIVE_APIS) {
+    return resolveWord(word);
+  }
+
+  maybeFail();
+  const { min, max } = getDevDelay(300, 600);
+  await delay(min, max);
+
+  return {
+    ok: true,
+    mode: "resolve",
+    target: {
+      word,
+      arpabet: word.toUpperCase(),
+      ipa: `/${word}/`,
+      resolved_words: [{ text: word, arpabet: word.toUpperCase(), ipa: `/${word}/` }],
+    },
+  };
+}
+
+export function getNativeAudioUrl(text: string, speed = 1.0): string {
+  return ttsApiUrl(text, speed);
+}
+
 export async function getMastery(): Promise<PhonemeMastery[]> {
   maybeFail();
   const { min, max } = getDevDelay();
   await delay(min, max);
+
+  if (typeof window !== "undefined") {
+    const computed = computeMasteryFromAttempts();
+    if (computed.some((m) => m.attempts > 0)) {
+      return computed;
+    }
+  }
+
   return MASTERY_PROFILE;
 }
 
-/**
- * Procedure (not implemented):
- * Fetch phoneme group content (articulation, minimal pairs, examples) from CMS or static seed.
- */
 export async function getPhonemeGroup(slug: string): Promise<PhonemeGroup> {
   maybeFail();
   const { min, max } = getDevDelay(300, 600);
@@ -90,12 +126,6 @@ export async function getPhonemeGroup(slug: string): Promise<PhonemeGroup> {
   return group;
 }
 
-/**
- * Procedure (not implemented):
- * 1. Pick minimal sentence set whose phoneme coverage spans all 18 groups (offline set-cover).
- * 2. Score each rep via analyzeUtterance.
- * 3. Produce provisional mastery profile with wide confidence intervals flagged as 暫定 in UI.
- */
 export async function runDiagnostic(
   reps: UtteranceInput[],
 ): Promise<PhonemeMastery[]> {
@@ -103,9 +133,15 @@ export async function runDiagnostic(
   const { min, max } = getDevDelay(1500, 2500);
   await delay(min, max);
 
-  void reps;
-  return MASTERY_PROFILE.map((m) => ({
-    ...m,
-    status: m.score === null ? ("untested" as const) : m.score < 50 ? ("weak" as const) : ("practicing" as const),
-  }));
+  for (const rep of reps) {
+    if (rep.audio) {
+      try {
+        await analyzeUtterance(rep);
+      } catch {
+        // continue with remaining reps
+      }
+    }
+  }
+
+  return getMastery();
 }

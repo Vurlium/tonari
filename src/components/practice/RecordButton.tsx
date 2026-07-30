@@ -2,39 +2,105 @@
 
 import { motion } from "framer-motion";
 import { Loader2, Mic, Square } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { useRecorder, type RecorderState } from "@/lib/audio/useRecorder";
 import { useT } from "@/lib/i18n/useT";
 import { cn } from "@/lib/utils";
 
 interface RecordButtonProps {
-  onRecordingComplete: (blob: Blob) => void;
+  onRecordingComplete: (
+    blob: Blob,
+    browserTranscript?: string,
+    durationMs?: number,
+  ) => void;
   onStateChange?: (state: RecorderState | "denied" | "unsupported") => void;
+  onRecordingStart?: () => void;
+  onError?: (error: import("@/lib/types").AppError) => void;
   disabled?: boolean;
   maxDurationMs?: number;
+  speechRecognition?: boolean;
+  /** hold = press-and-hold to record (default). toggle = tap start / tap stop. */
+  mode?: "hold" | "toggle";
   className?: string;
 }
 
 export function RecordButton({
   onRecordingComplete,
   onStateChange,
+  onRecordingStart,
+  onError,
   disabled,
   maxDurationMs = 15000,
+  speechRecognition = false,
+  mode = "hold",
   className,
 }: RecordButtonProps) {
   const { t } = useT();
+  const holdingRef = useRef(false);
+  const pendingStopRef = useRef(false);
+
   const { state, amplitude, remainingMs, start, stop } = useRecorder({
     maxDurationMs,
-    onComplete: onRecordingComplete,
-    onError: () => onStateChange?.("denied"),
+    speechRecognition,
+    onComplete: (blob, durationMs, browserTranscript) =>
+      onRecordingComplete(blob, browserTranscript, durationMs),
+    onError: (err) => onError?.(err),
   });
 
-  const handlePress = () => {
+  const isListening = state === "listening";
+  const isProcessing = state === "processing";
+  const isRequesting = state === "requesting";
+  const ringScale = 1 + amplitude * 0.35;
+
+  useEffect(() => {
+    onStateChange?.(state);
+  }, [onStateChange, state]);
+
+  useEffect(() => {
+    if (state === "listening" && pendingStopRef.current) {
+      pendingStopRef.current = false;
+      stop();
+    }
+  }, [state, stop]);
+
+  const label =
+    mode === "hold"
+      ? isProcessing
+        ? t("practice.analyzing")
+        : isListening
+          ? t("practice.releaseToStop")
+          : "長押しで話す"
+      : isProcessing
+        ? t("practice.analyzing")
+        : isListening
+          ? t("practice.releaseToStop")
+          : t("practice.pressToSpeak");
+
+  const beginRecording = () => {
+    if (disabled || isProcessing || isRequesting || isListening) return;
+    holdingRef.current = true;
+    pendingStopRef.current = false;
+    onRecordingStart?.();
+    void start();
+  };
+
+  const endRecording = () => {
+    holdingRef.current = false;
+    if (state === "listening") {
+      stop();
+      return;
+    }
+    if (state === "requesting") {
+      pendingStopRef.current = true;
+    }
+  };
+
+  const handleToggleClick = () => {
     if (state === "listening") {
       stop();
     } else {
       void start();
     }
-    onStateChange?.(state);
   };
 
   if (typeof MediaRecorder === "undefined") {
@@ -44,17 +110,6 @@ export function RecordButton({
       </p>
     );
   }
-
-  const isListening = state === "listening";
-  const isProcessing = state === "processing";
-  const isRequesting = state === "requesting";
-  const ringScale = 1 + amplitude * 0.35;
-
-  const label = isProcessing
-    ? t("practice.analyzing")
-    : isListening
-      ? t("practice.releaseToStop")
-      : t("practice.pressToSpeak");
 
   return (
     <div className={cn("flex flex-col items-center gap-3", className)}>
@@ -69,16 +124,27 @@ export function RecordButton({
         <motion.button
           type="button"
           disabled={disabled || isProcessing || isRequesting}
-          onClick={handlePress}
+          onClick={mode === "toggle" ? handleToggleClick : undefined}
+          onPointerDown={
+            mode === "hold"
+              ? (e) => {
+                  e.preventDefault();
+                  beginRecording();
+                }
+              : undefined
+          }
+          onPointerUp={mode === "hold" ? () => endRecording() : undefined}
+          onPointerLeave={mode === "hold" ? () => endRecording() : undefined}
+          onPointerCancel={mode === "hold" ? () => endRecording() : undefined}
           className={cn(
-            "relative flex h-[72px] w-[72px] items-center justify-center rounded-full shadow-md transition-colors",
+            "relative flex h-[72px] w-[72px] items-center justify-center rounded-full shadow-md transition-colors touch-none select-none",
             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo focus-visible:ring-offset-2 focus-visible:ring-offset-washi",
             isListening
               ? "bg-vermilion text-white"
               : "bg-indigo text-white hover:bg-indigo-600",
             (disabled || isProcessing) && "opacity-60",
           )}
-          whileTap={{ scale: 0.96 }}
+          whileTap={mode === "toggle" ? { scale: 0.96 } : undefined}
           aria-label={label}
         >
           {isProcessing || isRequesting ? (

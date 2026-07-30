@@ -26,17 +26,19 @@ export function EmptyState({
 }: EmptyStateProps) {
   return (
     <div
+      /* Ruled circle on open ground, not a dashed dropzone: an empty screen
+         should read as space waiting to be used rather than a missing box */
       className={cn(
-        "flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-surface-sunk/50 px-6 py-12 text-center",
+        "flex flex-col items-center justify-center px-6 py-20 text-center",
         className,
       )}
     >
       {Icon ? (
-        <div className="mb-4 rounded-full bg-surface p-3 text-ink-3">
-          <Icon className="h-6 w-6" />
+        <div className="mb-6 flex h-16 w-16 items-center justify-center rounded-full border border-border text-ink-3">
+          <Icon className="h-6 w-6" strokeWidth={1.25} />
         </div>
       ) : null}
-      <h3 className="font-display text-lg font-semibold text-ink">{title}</h3>
+      <h3 className="font-display text-lg text-ink">{title}</h3>
       {description ? (
         <p className="mt-2 max-w-sm text-sm leading-loose text-ink-2">
           {description}

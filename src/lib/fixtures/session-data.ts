@@ -7,6 +7,7 @@ export const TODAY_SESSION: PracticeSession = {
   id: "session-today-template",
   date: "2026-07-27",
   themeJa: "カフェと日常の発音",
+  profileLevel: "A2H",
   targetPhonemeSlugs: ["r-l", "clusters"],
   estimatedMinutes: 5,
   phases: [

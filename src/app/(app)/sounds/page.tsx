@@ -1,25 +1,48 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { PageHeader } from "@/components/layout/PageHeader";
+import {
+  BigStat,
+  PageHeader,
+  SectionLabel,
+} from "@/components/layout/PageHeader";
 import { MasteryGrid } from "@/components/progress/MasteryGrid";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { MASTERY_PROFILE, PHONEME_GROUPS } from "@/lib/fixtures";
+import { PHONEME_GROUPS } from "@/lib/fixtures";
+import { getMastery } from "@/lib/services/pronunciation";
+import type { PhonemeMastery } from "@/lib/types";
 import { formatScore } from "@/lib/utils";
+
+const CATEGORY_JA = {
+  consonant: "子音",
+  vowel: "母音",
+  prosody: "リズムと強勢",
+} as const;
+
+const CATEGORY_EN = {
+  consonant: "Consonants",
+  vowel: "Vowels",
+  prosody: "Prosody",
+} as const;
 
 export default function SoundsPage() {
   const [filter, setFilter] = useState<"all" | "weak" | "practicing" | "mastered" | "untested">("all");
+  const [mastery, setMastery] = useState<PhonemeMastery[]>([]);
+
+  useEffect(() => {
+    getMastery().then(setMastery);
+  }, []);
 
   const avgScore =
-    MASTERY_PROFILE.filter((m) => m.score !== null).reduce(
+    mastery.filter((m) => m.score !== null).reduce(
       (a, m) => a + (m.score ?? 0),
       0,
-    ) / Math.max(1, MASTERY_PROFILE.filter((m) => m.score !== null).length);
+    ) / Math.max(1, mastery.filter((m) => m.score !== null).length);
 
-  const untested = MASTERY_PROFILE.every((m) => m.status === "untested");
+  const untested = mastery.length === 0 || mastery.every((m) => m.status === "untested");
 
   const grouped = {
     consonant: PHONEME_GROUPS.filter((g) => g.category === "consonant"),
@@ -30,23 +53,41 @@ export default function SoundsPage() {
   return (
     <>
       <PageHeader
-        title="Sound Lab"
+        title="発音ラボ"
+        eyebrow="Sound lab"
         description="発音の弱点を、音単位で可視化"
       />
       {untested ? (
-        <Card className="mb-6 border-indigo/30 bg-indigo-50">
+        <Card className="mb-8 border-indigo/30 bg-indigo-50">
           <p className="font-medium text-indigo">発音診断を受ける</p>
           <p className="mt-1 text-sm text-ink-2">18の音グループを一度にチェック</p>
           <Button className="mt-3" asChild>
-            <Link href="/demo">診断をはじめる</Link>
+            <Link href="/check">発音チェックをはじめる</Link>
           </Button>
         </Card>
       ) : null}
-      <Card className="mb-6">
-        <p className="text-sm text-ink-2">総合スコア</p>
-        <p className="text-3xl font-semibold text-indigo">{formatScore(avgScore)}</p>
-        <p className="mt-1 text-sm text-ink-2">最大の課題: /r/ vs /l/ と th</p>
-      </Card>
+
+      {/* Score carries the screen; the note sits in the opposite bay so the
+          interval between them is composed rather than left over */}
+      <div className="mb-10 grid grid-cols-12 items-end gap-x-6 border-b border-border pb-8">
+        <BigStat
+          en="Overall"
+          value={formatScore(avgScore)}
+          className="col-span-6 md:col-span-4"
+        />
+        <div className="col-span-6 md:col-span-5 md:col-start-8">
+          <p className="eyebrow" lang="en">
+            Biggest gap
+          </p>
+          <p className="mt-2 font-brand text-lg tracking-wide text-ink">
+            /r/ vs /l/ · th
+          </p>
+          <p className="mt-2 text-sm leading-relaxed text-ink-2">
+            この2つを直すと、通じやすさが最も伸びます
+          </p>
+        </div>
+      </div>
+      <SectionLabel en="Sound map">音のマップ</SectionLabel>
       <Tabs value={filter} onValueChange={(v) => setFilter(v as typeof filter)}>
         <TabsList className="mb-4 w-full flex-wrap">
           <TabsTrigger value="all">すべて</TabsTrigger>
@@ -56,26 +97,36 @@ export default function SoundsPage() {
           <TabsTrigger value="untested">未診断</TabsTrigger>
         </TabsList>
         <TabsContent value={filter}>
-          <MasteryGrid mastery={MASTERY_PROFILE} filter={filter} />
+          <MasteryGrid mastery={mastery} filter={filter} />
         </TabsContent>
       </Tabs>
       {(["consonant", "vowel", "prosody"] as const).map((cat) => (
-        <section key={cat} className="mt-8">
-          <h2 className="mb-3 text-sm font-medium text-ink-2">
-            {cat === "consonant" ? "子音" : cat === "vowel" ? "母音" : "リズムと強勢"}
-          </h2>
-          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+        <section key={cat} className="mt-10">
+          <SectionLabel en={CATEGORY_EN[cat]}>{CATEGORY_JA[cat]}</SectionLabel>
+          <div className="grid grid-cols-2 sm:grid-cols-3">
             {grouped[cat].map((g) => {
-              const m = MASTERY_PROFILE.find((x) => x.slug === g.slug);
+              const m = mastery.find((x) => x.slug === g.slug);
               return (
-                <Link key={g.slug} href={`/sounds/${g.slug}`}>
-                  <Card className="text-center">
-                    <span className="font-en text-sm">{g.displayIpa}</span>
-                    <p className="text-[10px] text-ink-3">{g.nicknameJa}</p>
+                <Link
+                  key={g.slug}
+                  href={`/sounds/${g.slug}`}
+                  /* Hairline cells rather than floating cards — the grid reads
+                     as one ruled table, which is quieter than 18 boxes */
+                  className="group -mt-px -ml-px flex flex-col justify-between border border-border p-4 transition-colors hover:bg-surface"
+                >
+                  <span className="font-brand text-lg tracking-wide text-ink">
+                    {g.displayIpa}
+                  </span>
+                  <span className="mt-3 flex items-baseline justify-between gap-2">
+                    <span className="text-[11px] leading-tight text-ink-3">
+                      {g.nicknameJa}
+                    </span>
                     {m?.score !== null && m?.score !== undefined ? (
-                      <p className="text-xs">{formatScore(m.score)}</p>
+                      <span className="font-brand text-sm tabular-nums text-ink-2">
+                        {formatScore(m.score)}
+                      </span>
                     ) : null}
-                  </Card>
+                  </span>
                 </Link>
               );
             })}

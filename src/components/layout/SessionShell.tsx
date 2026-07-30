@@ -11,8 +11,12 @@ interface SessionShellProps {
   phaseLabel?: string;
   phaseIndex?: number;
   phaseTotal?: number;
+  /** When set, overrides phaseIndex/phaseTotal for the header progress bar (0–100). */
+  progressValue?: number;
   onExit?: () => void;
   title?: string;
+  /** Override top-right control; defaults to silent mode toggle. */
+  headerRight?: React.ReactNode;
 }
 
 export function SessionShell({
@@ -20,11 +24,15 @@ export function SessionShell({
   phaseLabel,
   phaseIndex = 0,
   phaseTotal = 5,
+  progressValue,
   onExit,
   title,
+  headerRight,
 }: SessionShellProps) {
   const router = useRouter();
-  const progress = ((phaseIndex + 1) / phaseTotal) * 100;
+  const progress =
+    progressValue ??
+    ((phaseIndex + 1) / phaseTotal) * 100;
 
   const handleExit = () => {
     if (onExit) {
@@ -53,7 +61,7 @@ export function SessionShell({
               <p className="text-xs text-ink-3">{phaseLabel}</p>
             ) : null}
           </div>
-          <SilentModeToggle compact />
+          {headerRight ?? <SilentModeToggle compact />}
         </div>
         <Progress value={progress} className="h-1 rounded-none" />
       </header>

@@ -1,12 +1,14 @@
 "use client";
 
-import { VolumeX } from "lucide-react";
+import { Volume2, VolumeX } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { useApp } from "@/providers/app-provider";
 
 export function SilentModeToggle({ compact }: { compact?: boolean }) {
   const { silentMode, setSilentMode } = useApp();
+  const Icon = silentMode ? VolumeX : Volume2;
+  const label = silentMode ? "サイレントモード（オン）" : "音声オン";
 
   if (compact) {
     return (
@@ -14,10 +16,11 @@ export function SilentModeToggle({ compact }: { compact?: boolean }) {
         type="button"
         onClick={() => setSilentMode(!silentMode)}
         className={`rounded-lg p-2 ${silentMode ? "bg-indigo-50 text-indigo" : "text-ink-3"}`}
-        aria-label="サイレントモード"
+        aria-label={label}
         aria-pressed={silentMode}
+        title={label}
       >
-        <VolumeX className="h-5 w-5" />
+        <Icon className="h-5 w-5" />
       </button>
     );
   }

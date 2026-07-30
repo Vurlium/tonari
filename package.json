@@ -6,7 +6,9 @@
     "dev": "next dev --turbopack",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "smoke:openrouter": "node scripts/smoke-openrouter.mjs",
+    "smoke:talk-practice": "node scripts/smoke-talk-practice.mjs"
   },
   "dependencies": {
     "@radix-ui/react-accordion": "^1.2.11",

@@ -1,7 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { motion, useReducedMotion } from "framer-motion";
+import { StaggerList } from "@/components/motion/Reveal";
 import { cn, formatScore } from "@/lib/utils";
+import { staggerItem } from "@/lib/motion";
 import type { PhonemeMastery } from "@/lib/types";
 import { PHONEME_GROUPS } from "@/lib/fixtures";
 
@@ -18,13 +21,14 @@ export function MasteryGrid({
   filter = "all",
   onSelect,
 }: MasteryGridProps) {
+  const reduce = useReducedMotion();
   const filtered = mastery.filter((m) => {
     if (filter === "all") return true;
     return m.status === filter || (filter === "untested" && m.status === "untested");
   });
 
   return (
-    <div
+    <StaggerList
       className={cn(
         "grid gap-2",
         compact ? "grid-cols-6" : "grid-cols-3 sm:grid-cols-4 md:grid-cols-6",
@@ -43,9 +47,12 @@ export function MasteryGrid({
                 : "bg-vermilion-50 text-vermilion border-vermilion/30";
 
         const inner = (
-          <div
+          <motion.div
+            variants={staggerItem}
+            whileHover={reduce ? undefined : { y: -1 }}
+            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
             className={cn(
-              "flex flex-col items-center justify-center rounded-lg border p-2 text-center transition hover:ring-2 hover:ring-indigo/30",
+              "flex flex-col items-center justify-center rounded-lg border p-2 text-center transition-colors hover:ring-2 hover:ring-indigo/30",
               scoreColor,
               compact ? "min-h-[48px]" : "min-h-[72px]",
             )}
@@ -59,7 +66,7 @@ export function MasteryGrid({
             {m.score !== null ? (
               <span className="text-[10px] font-medium">{formatScore(m.score)}</span>
             ) : null}
-          </div>
+          </motion.div>
         );
 
         if (onSelect) {
@@ -76,29 +83,8 @@ export function MasteryGrid({
           </Link>
         );
       })}
-    </div>
+    </StaggerList>
   );
 }
 
-export function StreakRing({
-  days,
-  compact,
-}: {
-  days: number;
-  compact?: boolean;
-}) {
-  const size = compact ? 48 : 96;
-  return (
-    <div
-      className="relative flex items-center justify-center rounded-full border-4 border-gold/40 bg-gold-50"
-      style={{ width: size, height: size }}
-    >
-      <div className="text-center">
-        <p className={cn("font-semibold text-gold", compact ? "text-lg" : "text-2xl")}>
-          {days}
-        </p>
-        {!compact ? <p className="text-[10px] text-ink-3">日連続</p> : null}
-      </div>
-    </div>
-  );
-}
+export { StreakRing } from "./StreakRing";

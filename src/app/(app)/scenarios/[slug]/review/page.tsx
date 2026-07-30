@@ -3,11 +3,11 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
+import { SectionLabel } from "@/components/layout/PageHeader";
 import { ScoreDialPair } from "@/components/practice/ScoreDialPair";
 import { RewriteCard } from "@/components/feedback/RewriteCard";
 import { RhythmStrip } from "@/components/practice/RhythmStrip";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { endSession } from "@/lib/services/conversation";
 import { getScenario } from "@/lib/services/scenarios";
 import type { ScenarioGoal, SessionSummary } from "@/lib/types";
@@ -32,33 +32,61 @@ function ReviewContent() {
   }
 
   return (
-    <div className="space-y-8">
-      <h1 className="text-xl font-semibold">会話レポート</h1>
+    <div className="space-y-10">
+      <header className="border-b border-border pb-6">
+        <p className="eyebrow" lang="en">
+          Conversation report
+        </p>
+        <h1 className="mt-3 font-display text-2xl leading-snug text-ink">
+          {summary.headlineJa}
+        </h1>
+      </header>
       <section>
-        <h2 className="mb-3 text-sm font-medium text-ink-2">目標</h2>
-        {goals.map((g) => (
-          <div key={g.id} className="mb-2 flex items-center gap-2 text-sm">
-            <span className={g.status === "met" ? "text-moss" : "text-ink-3"}>
-              {g.status === "met" ? "✓" : "○"}
+        <SectionLabel
+          en="Goals"
+          action={
+            <span className="font-brand text-xs tabular-nums text-ink-3">
+              {goals.filter((g) => g.status === "met").length}/{goals.length}
             </span>
-            {g.labelJa}
-          </div>
-        ))}
+          }
+        >
+          目標
+        </SectionLabel>
+        <ul className="divide-y divide-border">
+          {goals.map((g) => (
+            <li key={g.id} className="flex items-baseline gap-3 py-2.5 text-sm">
+              <span
+                className={
+                  g.status === "met" ? "text-moss" : "text-ink-3"
+                }
+              >
+                {g.status === "met" ? "✓" : "○"}
+              </span>
+              <span className="text-ink-2">{g.labelJa}</span>
+            </li>
+          ))}
+        </ul>
       </section>
       <ScoreDialPair clarity={summary.clarity} naturalness={summary.naturalness} />
       <section>
-        <h2 className="mb-3 text-sm font-medium text-ink-2">自然さのハイライト</h2>
-        {summary.rewrites.map((r) => (
-          <RewriteCard key={r.id} rewrite={r} />
-        ))}
+        <SectionLabel en="Sounded more natural as">自然さのハイライト</SectionLabel>
+        <div className="space-y-3">
+          {summary.rewrites.map((r) => (
+            <RewriteCard key={r.id} rewrite={r} />
+          ))}
+        </div>
       </section>
       <section>
-        <h2 className="mb-3 text-sm font-medium text-ink-2">リズム</h2>
+        <SectionLabel en="Rhythm">リズム</SectionLabel>
         <RhythmStrip captionJa="機能語を弱く言えていません" />
       </section>
-      <details>
-        <summary className="cursor-pointer text-sm text-indigo">全文トランスクリプト</summary>
-        <Card className="mt-2 text-sm text-ink-2">（会話の全文がここに表示されます）</Card>
+      <details className="border-t border-border pt-4">
+        <summary className="cursor-pointer text-sm text-indigo">
+          全文トランスクリプト
+        </summary>
+        <p className="mt-3 text-sm leading-relaxed text-ink-2">
+          （会話の全文がここに表示されます）
+        </p>
       </details>
       <div className="flex flex-col gap-2">
         <Button asChild>

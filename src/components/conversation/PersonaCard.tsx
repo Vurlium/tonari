@@ -1,6 +1,7 @@
 "use client";
 
 import { MapPin, Zap } from "lucide-react";
+import { motion, useReducedMotion } from "framer-motion";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -44,11 +45,12 @@ export function PersonaCard({
     } satisfies Persona);
 
   const matchesTarget = targetAccent === persona.accent;
+  const reduce = useReducedMotion();
 
-  return (
+  const card = (
     <Card
       className={cn(
-        "cursor-pointer transition-all hover:border-indigo/40",
+        "cursor-pointer transition-colors hover:border-indigo/40",
         selected && "border-indigo ring-2 ring-indigo/20",
         className,
       )}
@@ -98,10 +100,20 @@ export function PersonaCard({
               <Zap className="h-3 w-3" />
               速度 {persona.speed}/5
             </span>
-            <span>忍耐 {persona.patience}/5</span>
           </div>
         </div>
       </CardContent>
     </Card>
+  );
+
+  if (reduce) return card;
+
+  return (
+    <motion.div
+      whileHover={{ y: -1 }}
+      transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+    >
+      {card}
+    </motion.div>
   );
 }

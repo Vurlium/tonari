@@ -3,14 +3,16 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { SectionLabel } from "@/components/layout/PageHeader";
 import { PersonaCard } from "@/components/conversation/PersonaCard";
 import { PhonemeChip } from "@/components/practice/PhonemeChip";
 import { PhonemeSheet } from "@/components/practice/PhonemeSheet";
+import { ScenarioIllustration } from "@/components/scenarios/ScenarioIllustration";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { getScenario } from "@/lib/services/scenarios";
 import { getPersona, getPhonemeGroup } from "@/lib/fixtures";
-import { levelLabelJa, registerLabelJa } from "@/lib/utils";
+import { LEVELS } from "@/lib/levels";
+import { registerLabelJa } from "@/lib/utils";
 import type { Scenario } from "@/lib/types";
 
 export default function ScenarioBriefPage() {
@@ -32,32 +34,59 @@ export default function ScenarioBriefPage() {
   const persona = getPersona(scenario.personaId);
 
   return (
-    <div className="space-y-8">
-      <div className="rounded-xl bg-indigo-50 p-6">
-        <h1 className="text-xl font-semibold text-ink">{scenario.titleJa}</h1>
-        <p className="mt-1 font-en text-ink-2" lang="en">{scenario.situationEn}</p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          <span className="rounded-full bg-surface px-2 py-0.5 text-xs">{levelLabelJa(scenario.level)}</span>
-          <span className="rounded-full bg-surface px-2 py-0.5 text-xs">{registerLabelJa(scenario.register)}</span>
-          <span className="rounded-full bg-surface px-2 py-0.5 text-xs">{scenario.minutes}分</span>
+    <div className="space-y-10">
+      {/* Editorial masthead: the situation is the headline, meta sits on a rule
+          below it, so nothing needs a tinted slab to claim importance */}
+      <header>
+        <div className="mb-6 flex h-24 items-center justify-center rounded-xl bg-surface-sunk/60 px-6">
+          <ScenarioIllustration id={scenario.illustration} className="h-16" />
         </div>
-      </div>
+        <p className="eyebrow" lang="en">
+          {scenario.situationEn}
+        </p>
+        <h1 className="mt-3 font-display text-2xl leading-snug text-ink">
+          {scenario.titleJa}
+        </h1>
+        <dl className="mt-5 flex flex-wrap items-baseline gap-x-6 gap-y-2 border-y border-border py-3 text-xs text-ink-2">
+          <div className="flex items-baseline gap-1.5">
+            <dt className="text-ink-3">レベル</dt>
+            <dd className="font-brand tracking-wide text-ink">
+              {LEVELS[scenario.minLevel].cefr}–{LEVELS[scenario.maxLevel].cefr}
+            </dd>
+          </div>
+          <div className="flex items-baseline gap-1.5">
+            <dt className="text-ink-3">話し方</dt>
+            <dd className="text-ink">{registerLabelJa(scenario.register)}</dd>
+          </div>
+          <div className="flex items-baseline gap-1.5">
+            <dt className="text-ink-3">目安</dt>
+            <dd className="font-brand tabular-nums text-ink">
+              {scenario.minutes} min
+            </dd>
+          </div>
+        </dl>
+      </header>
 
       <section>
-        <h2 className="mb-3 font-medium text-ink">あなたの目標</h2>
-        <ul className="space-y-2">
-          {scenario.goals.map((g) => (
-            <li key={g.id} className="flex items-start gap-2 text-sm text-ink-2">
-              <span className="text-indigo">•</span>
+        <SectionLabel en="Your goals">あなたの目標</SectionLabel>
+        <ol className="divide-y divide-border">
+          {scenario.goals.map((g, i) => (
+            <li
+              key={g.id}
+              className="flex items-baseline gap-3 py-2.5 text-sm text-ink-2"
+            >
+              <span className="font-brand text-xs tabular-nums text-ink-3">
+                {String(i + 1).padStart(2, "0")}
+              </span>
               {g.labelJa}
             </li>
           ))}
-        </ul>
+        </ol>
       </section>
 
       {persona ? (
         <section>
-          <h2 className="mb-3 font-medium text-ink">相手</h2>
+          <SectionLabel en="Who you'll meet">相手</SectionLabel>
           <PersonaCard
             name={persona.name}
             city={persona.city}
@@ -67,25 +96,29 @@ export default function ScenarioBriefPage() {
       ) : null}
 
       <section>
-        <h2 className="mb-3 font-medium text-ink">使える表現</h2>
-        <div className="space-y-3">
+        <SectionLabel en="Key phrases">使える表現</SectionLabel>
+        <div className="divide-y divide-border">
           {scenario.keyPhrases.map((p) => (
-            <Card key={p.en}>
-              <p className="font-en text-base text-ink" lang="en">{p.en}</p>
+            <div key={p.en} className="py-4">
+              <p className="font-en text-base leading-relaxed text-ink" lang="en">
+                {p.en}
+              </p>
               {p.ipaHint ? (
-                <p className="font-en text-xs text-ink-3">{p.ipaHint}</p>
+                <p className="mt-0.5 font-en text-xs text-ink-3">{p.ipaHint}</p>
               ) : null}
               <details className="mt-2">
-                <summary className="cursor-pointer text-xs text-indigo">訳を見る</summary>
+                <summary className="cursor-pointer text-xs text-indigo">
+                  訳を見る
+                </summary>
                 <p className="mt-1 text-sm text-ink-2">{p.glossJa}</p>
               </details>
-            </Card>
+            </div>
           ))}
         </div>
       </section>
 
       <section>
-        <h2 className="mb-3 font-medium text-ink">注意する音</h2>
+        <SectionLabel en="Watch these sounds">注意する音</SectionLabel>
         <div className="flex flex-wrap gap-2">
           {scenario.targetPhonemeSlugs.map((s) => {
             const g = getPhonemeGroup(s);
@@ -99,7 +132,7 @@ export default function ScenarioBriefPage() {
       </section>
 
       <section>
-        <h2 className="mb-3 font-medium text-ink">難易度設定</h2>
+        <SectionLabel en="Difficulty">難易度設定</SectionLabel>
         <div className="space-y-3">
           <div className="flex gap-2">
             {(["ゆっくり", "ふつう", "速い"] as const).map((label, i) => (

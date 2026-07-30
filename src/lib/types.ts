@@ -1,6 +1,8 @@
+import type { Level } from "./levels";
+
+export type { Level };
 export type Score = number;
 export type ScoreBand = "good" | "ok" | "poor" | "none";
-export type Level = "A2" | "B1" | "B2" | "C1";
 export type Register = "casual" | "polite" | "business" | "slang";
 export type Locale = "ja" | "en";
 export type Accent = "us-west" | "us-east" | "uk" | "au" | "ca";
@@ -93,6 +95,12 @@ export interface PronunciationReport {
   targetText: string;
   transcript: string;
   clarity: Score;
+  /** Fine-grained phoneme accuracy from live GOP API (maps to detail_score). */
+  detail?: Score;
+  /** What the model heard, in IPA-like notation. */
+  recognizedIpa?: string;
+  /** Human-readable summary from the evaluation API. */
+  learnerMessage?: string;
   words: WordScore[];
   rhythm: RhythmReport;
   topIssues: PhonemeScore[];
@@ -105,7 +113,10 @@ export interface PronunciationReport {
 }
 
 export interface NaturalnessReport {
+  /** Level-relative score (what the user sees). */
   naturalness: Score;
+  /** Absolute CEFR band the utterance demonstrates (for recalibration). */
+  cefrEstimate?: Level;
   isTextbook: boolean;
   detectedRegister: Register;
   expectedRegister: Register;
@@ -141,6 +152,8 @@ export interface Persona {
 
 export type Speaker = "user" | "partner";
 
+export type ConversationTurnKind = "speech" | "nudge" | "filler";
+
 export interface ConversationTurn {
   id: string;
   speaker: Speaker;
@@ -149,8 +162,32 @@ export interface ConversationTurn {
   audioUrl?: string;
   pronunciation?: PronunciationReport;
   naturalness?: NaturalnessReport;
+  /** Partner-only: nudge/filler lines are not scored or counted toward turn cap. */
+  kind?: ConversationTurnKind;
   createdAt: string;
 }
+
+/** Turn-taking timings derived from persona speed/patience + learner level. */
+export interface PartnerBehavior {
+  speechStartDebounceMs: number;
+  endOfTurnHangoverMs: number;
+  minReplyGapMs: number;
+  fillerThresholdMs: number;
+  composeScale: number;
+  nudgeTierMs: (tierIndex: number) => number;
+  bargeInYieldMs: number;
+  minRecordingMs: number;
+  minSpeechRms: number;
+}
+
+export type TurnTakingState =
+  | "connecting"
+  | "partnerSpeaking"
+  | "listening"
+  | "userSpeaking"
+  | "thinking"
+  | "nudging"
+  | "ended";
 
 export interface ScenarioGoal {
   id: string;
@@ -165,7 +202,8 @@ export interface Scenario {
   situationEn: string;
   category: "work" | "daily" | "dining" | "medical" | "admin" | "social" | "travel";
   register: Register;
-  level: Level;
+  minLevel: Level;
+  maxLevel: Level;
   minutes: number;
   personaId: string;
   goals: Omit<ScenarioGoal, "status" | "evidenceTurnId">[];
@@ -198,6 +236,10 @@ export interface ConversationSession {
     hints: "always" | "when-stuck" | "never";
     corrections: "silent" | "inline";
     targetMinutes?: number;
+    /** Locked at session start — same rate for every partner utterance. */
+    ttsRate?: number;
+    /** Reserved for when TTS API exposes voice ids; locked for whole session. */
+    ttsVoice?: string;
   };
   startedAt: string;
   endedAt: string | null;
@@ -217,6 +259,8 @@ export type PracticeItem =
       personaId: string;
       script: ConversationTurn[];
       userIntentsJa: string[];
+      topic?: string;
+      situationEn?: string;
     }
   | {
       kind: "rewrite-pick";
@@ -231,6 +275,8 @@ export interface PracticeSession {
   id: string;
   date: string;
   themeJa: string;
+  /** Level this session was built for — rebuilt when profile level changes. */
+  profileLevel: Level;
   targetPhonemeSlugs: string[];
   estimatedMinutes: number;
   phases: { phase: SessionPhase; items: PracticeItem[] }[];
@@ -242,6 +288,14 @@ export interface PracticeSession {
   silentMode: boolean;
 }
 
+export interface TurnScoreSummary {
+  turnId: string;
+  text: string;
+  clarity: Score | null;
+  naturalness: Score | null;
+  createdAt: string;
+}
+
 export interface SessionSummary {
   sessionId: string;
   kind: "daily" | "scenario" | "free-talk";
@@ -250,9 +304,13 @@ export interface SessionSummary {
   clarityDelta: number;
   naturalnessDelta: number;
   headlineJa: string;
+  /** Per-utterance scores aggregated into clarity/naturalness above. */
+  turnScores?: TurnScoreSummary[];
   soundsPracticed: { slug: string; before: Score | null; after: Score }[];
   rewrites: Rewrite[];
   speakingSeconds: number;
+  /** Times the learner used repair phrases or got stuck. */
+  breakdownCount?: number;
   xpEarned: number;
   streakAfter: number;
   tomorrowPreviewJa: string;

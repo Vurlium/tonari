@@ -78,15 +78,7 @@ export function accentLabel(accent: string): string {
   return map[accent] ?? accent;
 }
 
-export function levelLabelJa(level: string): string {
-  const map: Record<string, string> = {
-    A2: "やさしい",
-    B1: "ふつう",
-    B2: "むずかしい",
-    C1: "上級",
-  };
-  return map[level] ?? level;
-}
+export { levelLabelJa, levelEikenJa, levelCefrDisplay } from "./levels";
 
 export function registerLabelJa(register: string): string {
   const map: Record<string, string> = {

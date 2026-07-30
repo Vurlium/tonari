@@ -1,13 +1,8 @@
 import { SCENARIOS, getScenarioBySlug } from "@/lib/fixtures";
-import { getCurrentUser } from "@/lib/fixtures/user";
-import type { Level, Register, Scenario } from "@/lib/types";
+import { levelRank, scenarioFit, type Level } from "@/lib/levels";
+import type { Register, Scenario } from "@/lib/types";
 import { delay, getDevDelay, maybeFail } from "./_mock";
-
-const LEVEL_ORDER: Level[] = ["A2", "B1", "B2", "C1"];
-
-function levelRank(level: Level): number {
-  return LEVEL_ORDER.indexOf(level);
-}
+import { getProfile } from "./profile";
 
 /** Real client-side filter over scenario fixtures. */
 export async function listScenarios(filter?: {
@@ -31,7 +26,11 @@ export async function listScenarios(filter?: {
   }
 
   if (filter?.level) {
-    results = results.filter((s) => s.level === filter.level);
+    results = results.filter(
+      (s) =>
+        levelRank(s.minLevel) <= levelRank(filter.level!) &&
+        levelRank(s.maxLevel) >= levelRank(filter.level!),
+    );
   }
 
   if (filter?.q) {
@@ -59,13 +58,13 @@ export async function getScenario(slug: string): Promise<Scenario> {
   return scenario;
 }
 
-/** Recommend scenarios from user goals and interests (mock heuristic). */
+/** Recommend scenarios from user goals, level, and interests. */
 export async function getRecommended(): Promise<Scenario[]> {
   maybeFail();
   const { min, max } = getDevDelay(400, 700);
   await delay(min, max);
 
-  const user = getCurrentUser();
+  const user = await getProfile();
   const goalCategoryMap: Record<string, Scenario["category"][]> = {
     work: ["work"],
     "living-abroad": ["daily", "admin", "dining"],
@@ -84,7 +83,7 @@ export async function getRecommended(): Promise<Scenario[]> {
   const featured = SCENARIOS.filter((s) => s.featured);
   const byGoal = SCENARIOS.filter((s) => preferredCategories.has(s.category));
   const byLevel = SCENARIOS.filter(
-    (s) => levelRank(s.level) <= levelRank(user.level) + 1,
+    (s) => scenarioFit(user.level, s.minLevel, s.maxLevel) === "in-range",
   );
 
   const seen = new Set<string>();
@@ -101,3 +100,5 @@ export async function getRecommended(): Promise<Scenario[]> {
 
   return merged.slice(0, 6);
 }
+
+export { scenarioFit };

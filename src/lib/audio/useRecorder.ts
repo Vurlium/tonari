@@ -11,7 +11,9 @@ export type RecorderState =
 
 interface UseRecorderOptions {
   maxDurationMs?: number;
-  onComplete?: (blob: Blob, durationMs: number) => void;
+  /** When true, run browser SpeechRecognition in parallel (free STT fallback). */
+  speechRecognition?: boolean;
+  onComplete?: (blob: Blob, durationMs: number, browserTranscript?: string) => void;
   onError?: (error: AppError) => void;
 }
 
@@ -20,7 +22,7 @@ function micError(code: MicErrorCode, messageJa: string): AppError {
 }
 
 export function useRecorder(options: UseRecorderOptions = {}) {
-  const { maxDurationMs = 15000, onComplete, onError } = options;
+  const { maxDurationMs = 15000, speechRecognition = true, onComplete, onError } = options;
 
   const [state, setState] = useState<RecorderState>("idle");
   const [amplitude, setAmplitude] = useState(0);
@@ -34,10 +36,20 @@ export function useRecorder(options: UseRecorderOptions = {}) {
   const rafRef = useRef<number | null>(null);
   const startTimeRef = useRef<number>(0);
   const timerRef = useRef<number | null>(null);
+  const speechRef = useRef<{ stop: () => void; getTranscript: () => string } | null>(
+    null,
+  );
+  const peakRmsRef = useRef(0);
+
+  /** Reject clips with no meaningful voice energy (silence / tap only). */
+  const MIN_SPEECH_RMS = 0.018;
+  const MIN_RECORDING_MS = 700;
 
   const cleanup = useCallback(() => {
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
     if (timerRef.current) window.clearInterval(timerRef.current);
+    speechRef.current?.stop();
+    speechRef.current = null;
     streamRef.current?.getTracks().forEach((t) => t.stop());
     void audioContextRef.current?.close();
     mediaRecorderRef.current = null;
@@ -63,10 +75,74 @@ export function useRecorder(options: UseRecorderOptions = {}) {
       sum += v * v;
     }
     const rms = Math.sqrt(sum / data.length);
+    peakRmsRef.current = Math.max(peakRmsRef.current, rms);
     setAmplitude(Math.min(1, rms * 4));
 
     rafRef.current = requestAnimationFrame(tickAmplitude);
   }, []);
+
+  const startBrowserStt = useCallback((): { stop: () => void; getTranscript: () => string } => {
+    const noop = { stop: () => {}, getTranscript: () => "" };
+    if (!speechRecognition || typeof window === "undefined") return noop;
+
+    type BrowserRecognition = {
+      lang: string;
+      interimResults: boolean;
+      continuous: boolean;
+      onresult: ((event: {
+        resultIndex: number;
+        results: { isFinal: boolean; [index: number]: { transcript: string } | undefined }[];
+      }) => void) | null;
+      onerror: (() => void) | null;
+      start: () => void;
+      stop: () => void;
+    };
+
+    const win = window as Window & {
+      SpeechRecognition?: new () => BrowserRecognition;
+      webkitSpeechRecognition?: new () => BrowserRecognition;
+    };
+
+    const SR = win.SpeechRecognition ?? win.webkitSpeechRecognition;
+    if (!SR) return noop;
+
+    const recognition = new SR();
+    recognition.lang = "en-US";
+    recognition.interimResults = true;
+    recognition.continuous = true;
+
+    const parts: string[] = [];
+
+    recognition.onresult = (event) => {
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const result = event.results[i];
+        if (result?.isFinal && result[0]?.transcript) {
+          parts.push(result[0].transcript.trim());
+        }
+      }
+    };
+
+    recognition.onerror = () => {
+      /* non-fatal — OpenRouter STT is primary */
+    };
+
+    try {
+      recognition.start();
+    } catch {
+      return noop;
+    }
+
+    return {
+      stop: () => {
+        try {
+          recognition.stop();
+        } catch {
+          /* already stopped */
+        }
+      },
+      getTranscript: () => parts.join(" ").trim(),
+    };
+  }, [speechRecognition]);
 
   const start = useCallback(async () => {
     if (state === "listening" || state === "requesting") return;
@@ -86,6 +162,7 @@ export function useRecorder(options: UseRecorderOptions = {}) {
 
     setState("requesting");
     chunksRef.current = [];
+    peakRmsRef.current = 0;
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -112,22 +189,36 @@ export function useRecorder(options: UseRecorderOptions = {}) {
       recorder.onstop = () => {
         const durationMs = Date.now() - startTimeRef.current;
         const blob = new Blob(chunksRef.current, { type: mimeType });
+        const browserTranscript = speechRef.current?.getTranscript() ?? "";
         cleanup();
         setAmplitude(0);
         setElapsedMs(0);
-        setState("processing");
 
-        if (durationMs < 400) {
+        if (durationMs < MIN_RECORDING_MS) {
           onError?.(micError("too-short", "もう少し長く話してください"));
           setState("idle");
           return;
         }
 
-        onComplete?.(blob, durationMs);
+        if (peakRmsRef.current < MIN_SPEECH_RMS && !browserTranscript?.trim()) {
+          onError?.(
+            micError(
+              "no-speech-detected",
+              "音声が聞き取れませんでした。もう一度はっきり話してください。",
+            ),
+          );
+          setState("idle");
+          return;
+        }
+
+        setState("processing");
+        onComplete?.(blob, durationMs, browserTranscript || undefined);
+        setState("idle");
       };
 
       recorder.start(100);
       startTimeRef.current = Date.now();
+      speechRef.current = startBrowserStt();
       setState("listening");
       setElapsedMs(0);
       tickAmplitude();
@@ -154,7 +245,7 @@ export function useRecorder(options: UseRecorderOptions = {}) {
         ),
       );
     }
-  }, [cleanup, maxDurationMs, onComplete, onError, state, tickAmplitude]);
+  }, [cleanup, maxDurationMs, onComplete, onError, startBrowserStt, state, tickAmplitude]);
 
   const stop = useCallback(() => {
     if (state !== "listening") return;

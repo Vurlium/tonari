@@ -3,10 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { PageHeader } from "@/components/layout/PageHeader";
+import { PageHeader, SectionLabel } from "@/components/layout/PageHeader";
 import { PersonaCard } from "@/components/conversation/PersonaCard";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { PERSONAS } from "@/lib/fixtures";
 import { PROGRESS_STATS } from "@/lib/fixtures";
 import { useApp } from "@/providers/app-provider";
@@ -29,8 +28,8 @@ export default function TalkPage() {
       </div>
       <PageHeader title="フリートーク" eyebrow="Free talk" description="相手と話題を選んで会話" />
 
-      <section className="mb-8">
-        <h2 className="mb-3 text-sm font-medium text-ink-2">相手を選ぶ</h2>
+      <section className="mb-10">
+        <SectionLabel en="Choose a partner">相手を選ぶ</SectionLabel>
         <div className="grid gap-3 sm:grid-cols-2">
           {PERSONAS.slice(0, 5).map((p) => (
             <PersonaCard
@@ -44,8 +43,8 @@ export default function TalkPage() {
         </div>
       </section>
 
-      <section className="mb-8">
-        <h2 className="mb-3 text-sm font-medium text-ink-2">話題</h2>
+      <section className="mb-10">
+        <SectionLabel en="Topic">話題</SectionLabel>
         <div className="flex flex-wrap gap-2">
           {["テック", "ビジネス", "料理", "おまかせ"].map((t) => (
             <Button key={t} size="sm" variant="secondary" onClick={() => setTopic(t)}>
@@ -61,8 +60,8 @@ export default function TalkPage() {
         />
       </section>
 
-      <section className="mb-8">
-        <h2 className="mb-3 text-sm font-medium text-ink-2">長さ</h2>
+      <section className="mb-10">
+        <SectionLabel en="Length">長さ</SectionLabel>
         <div className="flex gap-2">
           {([3, 5, 10] as const).map((m) => (
             <Button
@@ -89,18 +88,29 @@ export default function TalkPage() {
         話しはじめる
       </Button>
 
-      <section className="mt-10">
-        <h2 className="mb-3 text-sm font-medium text-ink-2">これまでの会話</h2>
-        {PROGRESS_STATS.history.slice(0, 3).map((h) => (
-          <Link key={h.sessionId} href={`/talk/review?sessionId=${h.sessionId}`}>
-            <Card className="mb-2 flex items-center justify-between">
-              <span className="text-sm">{h.headlineJa}</span>
-              <span className="text-xs text-ink-3">
-                通じる {formatScore(h.clarity)} · 自然 {formatScore(h.naturalness)}
+      <section className="mt-12">
+        <SectionLabel en="Recent">これまでの会話</SectionLabel>
+        <div className="divide-y divide-border">
+          {PROGRESS_STATS.history.slice(0, 3).map((h) => (
+            <Link
+              key={h.sessionId}
+              href={`/talk/review?sessionId=${h.sessionId}`}
+              className="flex items-baseline justify-between gap-4 py-3 transition-colors hover:text-indigo"
+            >
+              <span className="text-sm text-ink">{h.headlineJa}</span>
+              <span className="shrink-0 text-xs text-ink-3">
+                通じる{" "}
+                <span className="font-brand tabular-nums">
+                  {formatScore(h.clarity)}
+                </span>{" "}
+                · 自然{" "}
+                <span className="font-brand tabular-nums">
+                  {formatScore(h.naturalness)}
+                </span>
               </span>
-            </Card>
-          </Link>
-        ))}
+            </Link>
+          ))}
+        </div>
       </section>
     </>
   );

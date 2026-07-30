@@ -3,15 +3,21 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { SectionLabel } from "@/components/layout/PageHeader";
 import { ScoreDialPair } from "@/components/practice/ScoreDialPair";
 import { ScoreDelta } from "@/components/feedback/ScoreDelta";
 import { RewriteCard } from "@/components/feedback/RewriteCard";
 import { StreakRing } from "@/components/progress/StreakRing";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { getPhonemeGroup } from "@/lib/fixtures";
 import { formatScore } from "@/lib/utils";
 import { getSummary } from "@/lib/services/progress";
 import type { SessionSummary } from "@/lib/types";
+
+/** Slugs are internal ("r-l"); learners know these sounds by their IPA. */
+function phonemeLabel(slug: string): string {
+  return getPhonemeGroup(slug)?.displayIpa ?? slug;
+}
 
 function SummaryContent() {
   const searchParams = useSearchParams();
@@ -27,44 +33,71 @@ function SummaryContent() {
   }
 
   return (
-    <div className="space-y-8">
-      <h1 className="text-xl font-semibold text-ink">{summary.headlineJa}</h1>
+    <div className="space-y-10">
+      <header className="border-b border-border pb-6">
+        <p className="eyebrow" lang="en">
+          Session complete
+        </p>
+        <h1 className="mt-3 font-display text-2xl leading-snug text-ink">
+          {summary.headlineJa}
+        </h1>
+      </header>
       <ScoreDialPair clarity={summary.clarity} naturalness={summary.naturalness} />
       <div className="flex gap-2">
         <ScoreDelta delta={summary.clarityDelta} label="通じる" />
         <ScoreDelta delta={summary.naturalnessDelta} label="自然さ" />
       </div>
       <section>
-        <h2 className="mb-3 text-sm font-medium text-ink-2">音の変化</h2>
-        {summary.soundsPracticed.map((s) => (
-          <div key={s.slug} className="mb-2 flex items-center gap-2">
-            <span className="w-16 text-sm">{s.slug}</span>
-            <div className="h-2 flex-1 rounded-full bg-surface-sunk">
-              <div
-                className="h-full rounded-full bg-moss"
-                style={{ width: `${s.after}%` }}
-              />
+        <SectionLabel en="Sounds">音の変化</SectionLabel>
+        <div className="divide-y divide-border">
+          {summary.soundsPracticed.map((s) => (
+            <div key={s.slug} className="flex items-center gap-4 py-3">
+              <span className="w-16 shrink-0 font-brand text-sm tracking-wide text-ink">
+                {phonemeLabel(s.slug)}
+              </span>
+              <div className="h-1 flex-1 rounded-full bg-surface-sunk">
+                <div
+                  className="h-full rounded-full bg-moss"
+                  style={{ width: `${s.after}%` }}
+                />
+              </div>
+              <span className="shrink-0 font-brand text-xs tabular-nums text-ink-3">
+                {s.before !== null ? formatScore(s.before) : "—"} →{" "}
+                <span className="text-ink">{formatScore(s.after)}</span>
+              </span>
             </div>
-            <span className="text-xs text-ink-3">
-              {s.before !== null ? formatScore(s.before) : "—"} → {formatScore(s.after)}
-            </span>
-          </div>
-        ))}
+          ))}
+        </div>
       </section>
       {summary.rewrites.map((r) => (
         <RewriteCard key={r.id} rewrite={r} />
       ))}
-      <Card className="flex items-center gap-4 border-gold/30 bg-gold-50">
-        <StreakRing days={summary.streakAfter} size={56} />
-        <div>
-          <p className="font-medium text-gold">+{summary.xpEarned} XP</p>
-          <p className="text-sm text-ink-2">{summary.speakingSeconds}秒話しました</p>
+
+      {/* Reward and tomorrow's plan share one ruled band — two tinted cards
+          stacked here made the end of the session feel busiest */}
+      <div className="grid grid-cols-12 items-center gap-x-6 gap-y-6 border-y border-border py-6">
+        <div className="col-span-12 flex items-center gap-4 sm:col-span-5">
+          <StreakRing days={summary.streakAfter} size={56} showLabel={false} />
+          <div>
+            <p className="font-brand text-2xl font-light leading-none text-gold">
+              +{summary.xpEarned}
+              <span className="ml-1 text-xs tracking-widest">XP</span>
+            </p>
+            <p className="mt-1.5 text-xs text-ink-3">
+              {summary.speakingSeconds}秒話しました
+            </p>
+          </div>
         </div>
-      </Card>
-      <Card>
-        <p className="text-sm font-medium text-ink">明日の予定</p>
-        <p className="mt-1 text-sm text-ink-2">{summary.tomorrowPreviewJa}</p>
-      </Card>
+        <div className="col-span-12 sm:col-span-6 sm:col-start-7">
+          <p className="eyebrow" lang="en">
+            Tomorrow
+          </p>
+          <p className="mt-2 text-sm leading-relaxed text-ink-2">
+            {summary.tomorrowPreviewJa}
+          </p>
+        </div>
+      </div>
+
       <div className="flex flex-col gap-2">
         <Button asChild><Link href="/home">ホームに戻る</Link></Button>
         {summary.soundsPracticed[0] ? (

@@ -2,6 +2,8 @@ import {
   DEFAULT_NATURALNESS,
   TEXTBOOK_NATURALNESS,
 } from "@/lib/fixtures";
+import { fetchNaturalnessReport } from "@/lib/api/openrouter-client";
+import type { Level } from "@/lib/levels";
 import type {
   ConversationTurn,
   NaturalnessReport,
@@ -10,34 +12,30 @@ import type {
 import { DEV_FLAGS } from "@/lib/config";
 import { delay, getDevDelay, maybeFail } from "./_mock";
 
-/**
- * Procedure (not implemented):
- * 1. Send utterance plus conversational context plus target register to an LLM with a
- *    rubric prompt scoring only naturalness — ignore pronunciation and grammatical correctness.
- * 2. Rubric sub-criteria: lexical choice, register fit, idiomaticity/collocation, length/directness.
- * 3. Detect textbook pattern via checklist: full forms, would like to in casual contexts,
- *    absent discourse markers, no fillers, over-explicit subjects, over-polite formulas.
- * 4. Generate 1–3 rewrites with Japanese reason and impact rating; keep user intent identical.
- * 5. Cache by hash of (text, register, scenario).
- * 6. Optionally cross-check rewrite frequency against a corpus.
- */
 export async function evaluateNaturalness(
   text: string,
   context: {
+    level?: Level;
     scenarioSlug?: string;
     expectedRegister: Register;
     recentTurns?: ConversationTurn[];
   },
 ): Promise<NaturalnessReport> {
   maybeFail();
-  const { min, max } = getDevDelay(800, 1200);
-  await delay(min, max);
-
-  void context;
 
   if (DEV_FLAGS.forceLowNaturalness) {
     return TEXTBOOK_NATURALNESS;
   }
+
+  try {
+    const report = await fetchNaturalnessReport(text, context);
+    return report;
+  } catch (err) {
+    console.warn("[tonari:naturalness] OpenRouter fallback:", err);
+  }
+
+  const { min, max } = getDevDelay(300, 500);
+  await delay(min, max);
 
   const lower = text.toLowerCase();
   const isTextbook =
@@ -49,6 +47,7 @@ export async function evaluateNaturalness(
     return {
       ...TEXTBOOK_NATURALNESS,
       expectedRegister: context.expectedRegister,
+      cefrEstimate: context.level ?? "A2H",
     };
   }
 
@@ -56,5 +55,6 @@ export async function evaluateNaturalness(
     ...DEFAULT_NATURALNESS,
     expectedRegister: context.expectedRegister,
     detectedRegister: context.expectedRegister,
+    cefrEstimate: context.level ?? "A2H",
   };
 }

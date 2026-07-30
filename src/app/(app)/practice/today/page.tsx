@@ -18,10 +18,17 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useApp } from "@/providers/app-provider";
 import * as sessionService from "@/lib/services/session";
-import { analyzeUtterance } from "@/lib/services/pronunciation";
+import {
+  analyzeUtterance,
+  PronunciationApiError,
+} from "@/lib/services/pronunciation";
 import { evaluateNaturalness } from "@/lib/services/naturalness";
-import { getPhonemeGroup, getConversationTranslation } from "@/lib/fixtures";
+import { resolveUtteranceText, NoSpeechError, NonEnglishSpeechError } from "@/lib/services/speech";
+import { fetchPartnerReply } from "@/lib/api/openrouter-client";
+import { getPhonemeGroup, getConversationTranslation, getPersona } from "@/lib/fixtures";
 import type {
+  AppError,
+  ConversationTurn,
   PracticeSession,
   SessionPhase,
   UtteranceResult,
@@ -89,6 +96,12 @@ export default function PracticeTodayPage() {
     null,
   );
   const [rewritePick, setRewritePick] = useState<number | null>(null);
+  const [recordError, setRecordError] = useState<AppError | null>(null);
+  const [dialogueUserTurn, setDialogueUserTurn] = useState<ConversationTurn | null>(
+    null,
+  );
+  const [dialoguePartnerTurn, setDialoguePartnerTurn] =
+    useState<ConversationTurn | null>(null);
 
   const phaseIndex = session?.currentPhaseIndex ?? 0;
   const phase = session?.phases[phaseIndex]?.phase ?? "warmup";
@@ -124,10 +137,17 @@ export default function PracticeTodayPage() {
     }
   }, [phase, router, session]);
 
+  useEffect(() => {
+    setDialogueUserTurn(null);
+    setDialoguePartnerTurn(null);
+  }, [currentItem?.id]);
+
   const advanceItem = useCallback(async () => {
     if (!session) return;
     setUtteranceResult(null);
     setRewritePick(null);
+    setDialogueUserTurn(null);
+    setDialoguePartnerTurn(null);
 
     const nextItemIndex = itemIndex + 1;
     if (nextItemIndex < phaseItems.length) {
@@ -165,25 +185,197 @@ export default function PracticeTodayPage() {
   }, [session, currentItem, advanceItem]);
 
   const handleRecord = useCallback(
-    async (text: string, itemId: string) => {
+    async (
+      blob: Blob,
+      text: string | undefined,
+      itemId: string,
+      browserTranscript?: string,
+      /** Expected line for pronunciation scoring (shadow/rep). STT text used if omitted. */
+      pronunciationTarget?: string,
+    ) => {
       if (!session) return;
       setItemLoading(true);
+      setRecordError(null);
       try {
+        const resolved = await resolveUtteranceText({
+          audio: silentMode ? null : blob,
+          text,
+          browserTranscript,
+        });
+        const spokenText = resolved.text;
+        const scoreTarget = pronunciationTarget ?? spokenText;
+        console.log("[tonari:practice] utterance", {
+          source: resolved.source,
+          text: spokenText,
+          scoreTarget,
+        });
+
         const [pronunciation, naturalness] = await Promise.all([
           analyzeUtterance({
-            targetText: text,
-            audio: silentMode ? null : new Blob(),
+            targetText: scoreTarget,
+            audio: silentMode ? null : blob,
           }),
-          evaluateNaturalness(text, { expectedRegister: "casual" }),
+          evaluateNaturalness(spokenText, {
+            level: profile.level,
+            expectedRegister: "casual",
+          }),
         ]);
         const result: UtteranceResult = { pronunciation, naturalness };
         await sessionService.submitItem(session.id, itemId, result);
         setUtteranceResult(result);
+      } catch (err) {
+        console.error("[tonari:practice] analyze failed:", err);
+        if (err instanceof NoSpeechError) {
+          setRecordError({
+            code: "no-speech-detected",
+            messageJa: err.messageJa,
+            recoverable: true,
+          });
+        } else if (err instanceof NonEnglishSpeechError) {
+          setRecordError({
+            code: "unknown",
+            messageJa: err.messageJa,
+            recoverable: true,
+          });
+        } else {
+          setRecordError(
+            err instanceof PronunciationApiError
+              ? err.toAppError()
+              : {
+                  code: "unknown",
+                  messageJa:
+                    err instanceof Error ? err.message : "採点に失敗しました",
+                  recoverable: true,
+                },
+          );
+        }
       } finally {
         setItemLoading(false);
       }
     },
-    [session, silentMode],
+    [session, silentMode, profile.level],
+  );
+
+  const handleDialogueSend = useCallback(
+    async (
+      blob: Blob,
+      text: string | undefined,
+      itemId: string,
+      browserTranscript?: string,
+    ) => {
+      if (!session || !currentItem || currentItem.kind !== "dialogue") return;
+      setItemLoading(true);
+      setRecordError(null);
+      setDialogueUserTurn(null);
+      setDialoguePartnerTurn(null);
+      try {
+        const resolved = await resolveUtteranceText({
+          audio: silentMode ? null : blob,
+          text,
+          browserTranscript,
+        });
+        console.log("[tonari:practice:dialogue] utterance", {
+          source: resolved.source,
+          text: resolved.text,
+        });
+
+        const [pronunciation, naturalness] = await Promise.all([
+          analyzeUtterance({
+            targetText: resolved.text,
+            audio: silentMode ? null : blob,
+          }),
+          evaluateNaturalness(resolved.text, {
+            level: profile.level,
+            expectedRegister: "casual",
+          }),
+        ]);
+
+        const userTurn: ConversationTurn = {
+          id: `dlg-user-${Date.now()}`,
+          speaker: "user",
+          text: resolved.text,
+          translationJa: getConversationTranslation(resolved.text),
+          pronunciation,
+          naturalness,
+          createdAt: new Date().toISOString(),
+        };
+        setDialogueUserTurn(userTurn);
+
+        const persona = getPersona(currentItem.personaId);
+        let partnerText = "Sounds good!";
+        let partnerTranslation = getConversationTranslation(partnerText);
+        try {
+          const reply = await fetchPartnerReply({
+            level: profile.level,
+            persona: persona
+              ? {
+                  name: persona.name,
+                  city: persona.city,
+                  personalityJa: persona.personalityJa,
+                  registerDefault: persona.registerDefault,
+                }
+              : undefined,
+            turns: [...currentItem.script, userTurn],
+            userText: resolved.text,
+            topic: currentItem.topic,
+            userIntentJa:
+              currentItem.userIntentsJa[
+                itemIndex % currentItem.userIntentsJa.length
+              ],
+          });
+          partnerText = reply.text;
+          partnerTranslation =
+            reply.translationJa || getConversationTranslation(reply.text);
+        } catch (err) {
+          console.warn("[tonari:practice:dialogue] partner reply fallback:", err);
+        }
+
+        setDialoguePartnerTurn({
+          id: `dlg-partner-${Date.now()}`,
+          speaker: "partner",
+          text: partnerText,
+          translationJa: partnerTranslation,
+          createdAt: new Date().toISOString(),
+        });
+
+        await sessionService.submitItem(session.id, itemId, {
+          pronunciation,
+          naturalness,
+        });
+        setUtteranceResult({ pronunciation, naturalness });
+      } catch (err) {
+        console.error("[tonari:practice:dialogue] failed:", err);
+        if (err instanceof NoSpeechError) {
+          setRecordError({
+            code: "no-speech-detected",
+            messageJa: err.messageJa,
+            recoverable: true,
+          });
+        } else if (err instanceof NonEnglishSpeechError) {
+          setRecordError({
+            code: "unknown",
+            messageJa: err.messageJa,
+            recoverable: true,
+          });
+        } else {
+          setRecordError(
+            err instanceof PronunciationApiError
+              ? err.toAppError()
+              : {
+                  code: "unknown",
+                  messageJa:
+                    err instanceof Error
+                      ? err.message
+                      : "会話の送信に失敗しました",
+                  recoverable: true,
+                },
+          );
+        }
+      } finally {
+        setItemLoading(false);
+      }
+    },
+    [session, currentItem, silentMode, itemIndex, profile.level],
   );
 
   if (loading) {
@@ -258,12 +450,34 @@ export default function PracticeTodayPage() {
       ) : null}
 
       {currentItem?.kind === "shadow" && !silentMode ? (
-        <ShadowingPlayer
-          text={currentItem.text}
-          nativeAudioUrl={currentItem.nativeAudioUrl}
-          showTranslation={showTranslation}
-          onComplete={advanceItem}
-        />
+        <div className="space-y-4">
+          <ShadowingPlayer
+            text={currentItem.text}
+            showTranslation={showTranslation}
+            loading={itemLoading}
+            recordError={recordError}
+            hasResult={Boolean(utteranceResult)}
+            onReset={() => {
+              setUtteranceResult(null);
+              setRecordError(null);
+            }}
+            onRecord={(blob) =>
+              handleRecord(blob, undefined, currentItem.id, undefined, currentItem.text)
+            }
+            onComplete={advanceItem}
+          />
+          {utteranceResult ? (
+            <PronunciationResult
+              targetText={currentItem.text}
+              variant="compact"
+              report={utteranceResult.pronunciation}
+              naturalness={utteranceResult.naturalness}
+              showRecordButton={false}
+              onRetry={() => setUtteranceResult(null)}
+              onNext={advanceItem}
+            />
+          ) : null}
+        </div>
       ) : null}
 
       {currentItem?.kind === "shadow" && silentMode ? (
@@ -310,8 +524,8 @@ export default function PracticeTodayPage() {
             loading={itemLoading}
             clarityUnavailable={silentMode}
             showRecordButton={!utteranceResult}
-            onRecord={() =>
-              handleRecord(currentItem.text, currentItem.id)
+            onRecord={(blob) =>
+              handleRecord(blob, undefined, currentItem.id, undefined, currentItem.text)
             }
             onNext={advanceItem}
             onRetry={() => setUtteranceResult(null)}
@@ -333,28 +547,81 @@ export default function PracticeTodayPage() {
                 showTranslation={showTranslation}
               />
             ))}
-            <Card className="border-indigo/30 bg-indigo-50">
-              <p className="text-sm font-medium text-indigo">あなたの番</p>
-              <p className="mt-1 text-sm text-ink">
-                {currentItem.userIntentsJa[itemIndex % currentItem.userIntentsJa.length]}
+            {dialogueUserTurn ? (
+              <ChatTurn
+                turn={dialogueUserTurn}
+                showTranslation={showTranslation}
+              />
+            ) : (
+              <Card className="border-indigo/30 bg-indigo-50">
+                <p className="text-sm font-medium text-indigo">あなたの番</p>
+                <p className="mt-1 text-sm text-ink">
+                  {
+                    currentItem.userIntentsJa[
+                      itemIndex % currentItem.userIntentsJa.length
+                    ]
+                  }
+                </p>
+              </Card>
+            )}
+            {dialoguePartnerTurn ? (
+              <ChatTurn
+                turn={dialoguePartnerTurn}
+                partnerName="Emma"
+                showTranslation={showTranslation}
+              />
+            ) : null}
+            {itemLoading ? (
+              <p className="py-4 text-center text-sm text-ink-3">
+                文字起こし・採点・返答を生成しています…
               </p>
-            </Card>
+            ) : null}
+            {recordError ? (
+              <p className="py-2 text-center text-sm text-vermilion">
+                {recordError.messageJa}
+              </p>
+            ) : null}
           </div>
-          <LiveHintBar
-            hints={["Can I get a medium latte?", "For here, please."]}
-            expanded={false}
-            onToggle={() => {}}
-          />
-          <ChatComposer
-            onSend={() => {
-              handleRecord("Can I get a medium latte?", currentItem.id).then(
-                advanceItem,
-              );
-            }}
-            onTextSend={(text) => {
-              handleRecord(text, currentItem.id).then(advanceItem);
-            }}
-          />
+          {!dialoguePartnerTurn ? (
+            <>
+              <LiveHintBar
+                hints={["Can I get a medium latte?", "For here, please."]}
+                expanded={false}
+                onToggle={() => {}}
+              />
+              <ChatComposer
+                disabled={itemLoading}
+                onSend={(blob, text, browserTranscript) =>
+                  handleDialogueSend(
+                    blob,
+                    text,
+                    currentItem.id,
+                    browserTranscript,
+                  )
+                }
+                onTextSend={(typed) =>
+                  handleDialogueSend(new Blob(), typed, currentItem.id)
+                }
+              />
+            </>
+          ) : (
+            <div className="space-y-3 border-t border-border pt-3">
+              {utteranceResult ? (
+                <PronunciationResult
+                  targetText={dialogueUserTurn?.text ?? ""}
+                  variant="compact"
+                  report={utteranceResult.pronunciation}
+                  naturalness={utteranceResult.naturalness}
+                  showRecordButton={false}
+                  onNext={advanceItem}
+                />
+              ) : (
+                <Button className="w-full" onClick={() => void advanceItem()}>
+                  次へ
+                </Button>
+              )}
+            </div>
+          )}
         </div>
       ) : null}
 
@@ -375,7 +642,11 @@ export default function PracticeTodayPage() {
                   if (i === currentItem.correctIndex) {
                     setTimeout(() => {
                       if (!silentMode) {
-                        handleRecord(opt, currentItem.id);
+                        void handleRecord(
+                          new Blob(),
+                          opt,
+                          currentItem.id,
+                        );
                       } else {
                         advanceItem();
                       }

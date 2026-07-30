@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { PageHeader } from "@/components/layout/PageHeader";
+import { PageHeader, SectionLabel } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -10,6 +10,8 @@ import { StreakRing } from "@/components/progress/StreakRing";
 import { getProfile, updateProfile } from "@/lib/services/profile";
 import { MASTERY_PROFILE, PROGRESS_STATS } from "@/lib/fixtures";
 import { getAccentInfo } from "@/lib/accents";
+import { LEVELS } from "@/lib/levels";
+import { levelLabelJa } from "@/lib/utils";
 import type { Goal, UserProfile } from "@/lib/types";
 
 const GOAL_OPTIONS: { id: Goal; label: string }[] = [
@@ -53,23 +55,27 @@ export default function ProfilePage() {
           <p className="mt-0.5 text-xs text-ink-3">
             目標: {getAccentInfo(profile.targetAccent).labelJa}
           </p>
+          <p className="mt-0.5 text-xs text-indigo">
+            {levelLabelJa(profile.level)} · {LEVELS[profile.level].eikenJa}
+          </p>
         </div>
       </div>
-      <Card className="mt-6">
-        <div className="flex items-center justify-around">
-          <StreakRing days={PROGRESS_STATS.streakDays} size={48} showLabel={false} />
-          <div className="text-center">
-            <p className="text-lg font-semibold">
-              {Math.round(PROGRESS_STATS.totalSpeakingSeconds / 60)}
-            </p>
-            <p className="text-xs text-ink-3">話した分数</p>
-          </div>
-          <div className="text-center">
-            <p className="text-lg font-semibold">{mastered}</p>
-            <p className="text-xs text-ink-3">習得した音</p>
-          </div>
+      {/* Ruled band rather than a card: three facts on one line, no container */}
+      <dl className="mt-8 flex items-center gap-8 border-y border-border py-5">
+        <StreakRing days={PROGRESS_STATS.streakDays} size={48} showLabel={false} />
+        <div>
+          <dd className="font-brand text-2xl font-light leading-none tabular-nums text-ink">
+            {Math.round(PROGRESS_STATS.totalSpeakingSeconds / 60)}
+          </dd>
+          <dt className="mt-2 text-xs text-ink-3">話した分数</dt>
         </div>
-      </Card>
+        <div>
+          <dd className="font-brand text-2xl font-light leading-none tabular-nums text-ink">
+            {mastered}
+          </dd>
+          <dt className="mt-2 text-xs text-ink-3">習得した音</dt>
+        </div>
+      </dl>
       {editing ? (
         <Card className="mt-6 space-y-4">
           <div>
@@ -92,8 +98,8 @@ export default function ProfilePage() {
           編集
         </Button>
       )}
-      <section className="mt-8">
-        <h2 className="mb-3 text-sm font-medium text-ink-2">目標</h2>
+      <section className="mt-10">
+        <SectionLabel en="Goals">目標</SectionLabel>
         <div className="flex flex-wrap gap-2">
           {GOAL_OPTIONS.map((g) => (
             <span
@@ -109,8 +115,8 @@ export default function ProfilePage() {
           ))}
         </div>
       </section>
-      <section className="mt-6">
-        <h2 className="mb-3 text-sm font-medium text-ink-2">興味</h2>
+      <section className="mt-8">
+        <SectionLabel en="Interests">興味</SectionLabel>
         <div className="flex flex-wrap gap-2">
           {profile.interests.map((i) => (
             <span key={i} className="rounded-full bg-surface-sunk px-3 py-1 text-xs">

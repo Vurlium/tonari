@@ -10,9 +10,9 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { PRACTICE_SENTENCES } from "@/lib/fixtures";
-import { analyzeUtterance } from "@/lib/services/pronunciation";
+import { analyzeUtterance, PronunciationApiError } from "@/lib/services/pronunciation";
 import { evaluateNaturalness } from "@/lib/services/naturalness";
-import type { UtteranceResult } from "@/lib/types";
+import type { AppError, UtteranceResult } from "@/lib/types";
 import { getPhonemeGroup } from "@/lib/fixtures";
 
 const DEMO_SENTENCES = PRACTICE_SENTENCES.slice(0, 3);
@@ -24,21 +24,30 @@ export default function DemoPage() {
   const [loading, setLoading] = useState(false);
   const [attempts, setAttempts] = useState(0);
   const [wallOpen, setWallOpen] = useState(false);
+  const [recordError, setRecordError] = useState<AppError | null>(null);
 
   const sentence = DEMO_SENTENCES[selected];
 
-  const handleRecord = async () => {
-    if (!sentence) return;
+  const handleRecord = async (blob: Blob) => {
+    if (!sentence || !blob.size) return;
     setLoading(true);
-    const [pronunciation, naturalness] = await Promise.all([
-      analyzeUtterance({ targetText: sentence.text, audio: new Blob() }),
-      evaluateNaturalness(sentence.text, { expectedRegister: "casual" }),
-    ]);
-    setResult({ pronunciation, naturalness });
-    setLoading(false);
-    setStep(2);
-    setAttempts((a) => a + 1);
-    setWallOpen(true);
+    setRecordError(null);
+    try {
+      const [pronunciation, naturalness] = await Promise.all([
+        analyzeUtterance({ targetText: sentence.text, audio: blob }),
+        evaluateNaturalness(sentence.text, { expectedRegister: "casual" }),
+      ]);
+      setResult({ pronunciation, naturalness });
+      setStep(2);
+      setAttempts((a) => a + 1);
+      setWallOpen(true);
+    } catch (err) {
+      if (err instanceof PronunciationApiError) {
+        setRecordError(err.toAppError());
+      }
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -81,11 +90,12 @@ export default function DemoPage() {
       ) : null}
 
       {step === 1 && sentence ? (
-        <MicPermissionGate onFallback={() => handleRecord()}>
+        <MicPermissionGate>
           <PronunciationResult
             targetText={sentence.text}
             variant="full"
             loading={loading}
+            recordError={recordError}
             onRecord={handleRecord}
           />
         </MicPermissionGate>

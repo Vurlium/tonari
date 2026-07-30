@@ -1,16 +1,26 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { cn, formatScore } from "@/lib/utils";
 import type { ConversationTurn } from "@/lib/types";
 import { Volume2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { RecordWithPreview } from "@/components/practice/VoiceRecordControl";
+import { usePlayback } from "@/lib/audio/usePlayback";
+import { personaSpeedToTtsRate, isStaticFixtureAudioUrl } from "@/lib/api/phoneme-map";
 
 interface ChatTurnProps {
   turn: ConversationTurn;
   partnerName?: string;
   onWordClick?: (word: string) => void;
   showTranslation?: boolean;
+  /** Persona speech rate 1–5 for TTS reference audio. */
+  personaSpeed?: 1 | 2 | 3 | 4 | 5;
+  /** Level-based TTS rate multiplier (from LEVELS[].tuning.ttsSpeed). */
+  levelTtsSpeed?: number;
+  /** Session-locked rate — takes precedence over personaSpeed × levelTtsSpeed. */
+  lockedTtsRate?: number;
+  lockedTtsVoice?: string;
 }
 
 export function ChatTurn({
@@ -18,13 +28,29 @@ export function ChatTurn({
   partnerName,
   onWordClick,
   showTranslation = false,
+  personaSpeed = 3,
+  levelTtsSpeed = 1,
+  lockedTtsRate,
+  lockedTtsVoice,
 }: ChatTurnProps) {
   const isUser = turn.speaker === "user";
+  const { playText } = usePlayback({ preferLiveTtsOnly: Boolean(lockedTtsRate) });
 
   const play = () => {
-    const u = new SpeechSynthesisUtterance(turn.text);
-    u.lang = "en-US";
-    speechSynthesis.speak(u);
+    const baseRate =
+      lockedTtsRate ?? personaSpeedToTtsRate(personaSpeed) * levelTtsSpeed;
+    void playText(
+      turn.text,
+      turn.id,
+      turn.audioUrl && !isStaticFixtureAudioUrl(turn.audioUrl)
+        ? turn.audioUrl
+        : undefined,
+      {
+        ttsRate: baseRate,
+        ttsVoice: lockedTtsVoice,
+        preferLiveTtsOnly: lockedTtsRate != null,
+      },
+    );
   };
 
   return (
@@ -96,38 +122,142 @@ export function ChatComposer({
   onSend,
   onTextSend,
   disabled,
-  placeholder = "長押しで話す、またはテキスト入力",
+  voiceOnly = false,
+  placeholder = voiceOnly ? "長押しで話す" : "長押しで話す、またはテキスト入力",
 }: {
-  onSend: (blob: Blob) => void;
-  onTextSend?: (text: string) => void;
+  onSend: (
+    blob: Blob,
+    text?: string,
+    browserTranscript?: string,
+  ) => void | Promise<void>;
+  onTextSend?: (text: string) => void | Promise<void>;
   disabled?: boolean;
+  /** When true, hide text input — mic-only (Talk). */
+  voiceOnly?: boolean;
   placeholder?: string;
 }) {
   const [text, setText] = useState("");
+  const [pendingBlob, setPendingBlob] = useState<Blob | null>(null);
+  const [sending, setSending] = useState(false);
+  const [micError, setMicError] = useState<string | null>(null);
+  const sendingRef = useRef(false);
+
+  const submit = async (
+    blob: Blob,
+    typed?: string,
+    browserTranscript?: string,
+  ) => {
+    if (disabled || sendingRef.current) return;
+    if (voiceOnly && blob.size === 0) return;
+    if (blob.size === 0 && !typed?.trim() && !text.trim()) return;
+
+    sendingRef.current = true;
+    setSending(true);
+    setMicError(null);
+    try {
+      const trimmed = voiceOnly
+        ? undefined
+        : typed?.trim() || text.trim() || undefined;
+      console.log("[tonari:ChatComposer] send", {
+        blobSize: blob.size,
+        text: trimmed,
+        browserTranscript: browserTranscript?.slice(0, 80),
+      });
+      await Promise.resolve(onSend(blob, trimmed, browserTranscript));
+      setText("");
+      setPendingBlob(null);
+    } catch (err) {
+      console.warn("[tonari:ChatComposer] send failed:", err);
+      setMicError(
+        err instanceof Error ? err.message : "送信に失敗しました",
+      );
+    } finally {
+      sendingRef.current = false;
+      setSending(false);
+    }
+  };
 
   return (
     <div className="space-y-2 border-t border-border bg-surface p-3">
-      <input
-        type="text"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        placeholder={placeholder}
-        className="w-full rounded-lg border border-border bg-washi px-3 py-2 text-sm font-en"
-        lang="en"
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && text.trim() && onTextSend) {
-            onTextSend(text.trim());
-            setText("");
-          }
+      {!voiceOnly ? (
+        <input
+          type="text"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder={placeholder}
+          disabled={disabled || sending}
+          className="w-full rounded-lg border border-border bg-washi px-3 py-2 text-sm font-en"
+          lang="en"
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && text.trim() && onTextSend && !sendingRef.current) {
+              void (async () => {
+                sendingRef.current = true;
+                setSending(true);
+                try {
+                  await Promise.resolve(onTextSend(text.trim()));
+                  setText("");
+                  setPendingBlob(null);
+                } finally {
+                  sendingRef.current = false;
+                  setSending(false);
+                }
+              })();
+            }
+          }}
+        />
+      ) : null}
+      <RecordWithPreview
+        mode="hold"
+        disabled={disabled || sending}
+        confirming={sending}
+        speechRecognition={false}
+        onError={(err) => setMicError(err.messageJa)}
+        onRecordingComplete={(blob, browserTranscript) => {
+          setPendingBlob(blob);
+          void submit(blob, voiceOnly ? undefined : text, browserTranscript);
         }}
       />
-      <Button
-        className="w-full"
-        disabled={disabled}
-        onClick={() => onSend(new Blob())}
-      >
-        話す（タップ）
-      </Button>
+      {micError ? (
+        <p className="text-center text-sm text-vermilion">{micError}</p>
+      ) : null}
+      {!voiceOnly && pendingBlob && pendingBlob.size > 0 && !text.trim() ? (
+        <p className="text-center text-xs text-ink-3">
+          音声を文字起こししてから採点します
+        </p>
+      ) : null}
+      {voiceOnly && pendingBlob && pendingBlob.size > 0 ? (
+        <p className="text-center text-xs text-ink-3">
+          音声を文字起こししてから採点します
+        </p>
+      ) : null}
+      {!voiceOnly && text.trim() ? (
+        <Button
+          className="w-full"
+          disabled={disabled || sending}
+          variant="secondary"
+          onClick={() => {
+            if (onTextSend) {
+              void (async () => {
+                if (sendingRef.current) return;
+                sendingRef.current = true;
+                setSending(true);
+                try {
+                  await Promise.resolve(onTextSend(text.trim()));
+                  setText("");
+                  setPendingBlob(null);
+                } finally {
+                  sendingRef.current = false;
+                  setSending(false);
+                }
+              })();
+            } else {
+              void submit(new Blob(), text);
+            }
+          }}
+        >
+          テキストで送信
+        </Button>
+      ) : null}
     </div>
   );
 }

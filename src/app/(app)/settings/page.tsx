@@ -2,16 +2,15 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { PageHeader } from "@/components/layout/PageHeader";
+import { PageHeader, SectionLabel } from "@/components/layout/PageHeader";
 import { SkinToggle } from "@/components/common/SkinToggle";
-import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { useTheme, useLocale, useApp } from "@/providers/app-provider";
 import { getProfile, updateProfile } from "@/lib/services/profile";
 import { APP_NAME } from "@/lib/config";
 import { ACCENTS, DEFAULT_TARGET_ACCENT, getAccentInfo } from "@/lib/accents";
+import { LevelSelector } from "@/components/common/LevelSelector";
 import type { Accent, UserProfile } from "@/lib/types";
 
 function SettingsRow({
@@ -22,10 +21,34 @@ function SettingsRow({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex items-center justify-between border-b border-border py-4">
+    <div className="flex items-center justify-between gap-3 py-4">
       <span className="text-sm text-ink">{label}</span>
       {children}
     </div>
+  );
+}
+
+/**
+ * Ruled group instead of one long card. The old headings were `uppercase` on
+ * Japanese labels, which does nothing to kana, so the groups read as one
+ * undifferentiated list — the label carries its own weight here.
+ */
+function SettingsGroup({
+  ja,
+  en,
+  children,
+}: {
+  ja: string;
+  en: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="mb-10">
+      <SectionLabel en={en}>{ja}</SectionLabel>
+      <div className="divide-y divide-border border-b border-border">
+        {children}
+      </div>
+    </section>
   );
 }
 
@@ -43,9 +66,8 @@ export default function SettingsPage() {
   return (
     <>
       <PageHeader title="設定" eyebrow="Settings" />
-      <Card className="divide-y divide-border px-4">
-        <p className="py-3 text-xs font-medium uppercase text-ink-3">練習</p>
-        <div className="border-b border-border py-4">
+      <SettingsGroup ja="練習" en="Practice">
+        <div className="py-4">
           <div className="flex items-center justify-between gap-3">
             <span className="text-sm text-ink">目標アクセント</span>
             <select
@@ -91,9 +113,22 @@ export default function SettingsPage() {
         <SettingsRow label="サイレントモード（デフォルト）">
           <Switch checked={silentMode} onCheckedChange={setSilentMode} />
         </SettingsRow>
-        <p className="py-3 text-xs font-medium uppercase text-ink-3">表示</p>
-        <div className="border-b border-border py-4">
-          <span className="mb-2 block text-sm text-ink">デザインスキン</span>
+        <div className="py-4">
+          <span className="mb-3 block text-sm text-ink">スピーキングレベル</span>
+          <LevelSelector
+            variant="inline"
+            showPlacementLink={false}
+            onLevelChange={() => getProfile().then(setProfile)}
+          />
+          <Button variant="link" size="sm" className="mt-2 h-auto p-0" asChild>
+            <Link href="/placement">レベル診断をやり直す</Link>
+          </Button>
+        </div>
+      </SettingsGroup>
+
+      <SettingsGroup ja="表示" en="Display">
+        <div className="py-4">
+          <span className="mb-3 block text-sm text-ink">デザインスキン</span>
           <SkinToggle />
         </div>
         <SettingsRow label="言語">
@@ -127,11 +162,15 @@ export default function SettingsPage() {
             }
           />
         </SettingsRow>
-        <p className="py-3 text-xs font-medium uppercase text-ink-3">アクセシビリティ</p>
+      </SettingsGroup>
+
+      <SettingsGroup ja="アクセシビリティ" en="Accessibility">
         <SettingsRow label="アニメーションを減らす">
           <Switch checked={reduceMotion} onCheckedChange={setReduceMotion} />
         </SettingsRow>
-        <p className="py-3 text-xs font-medium uppercase text-ink-3">アカウント</p>
+      </SettingsGroup>
+
+      <SettingsGroup ja="アカウント" en="Account">
         <SettingsRow label="メール">
           <span className="text-sm text-ink-3">y***@example.com</span>
         </SettingsRow>
@@ -145,10 +184,11 @@ export default function SettingsPage() {
             アカウントを削除
           </Button>
         </div>
-        <p className="py-3 text-xs text-ink-3">
-          {APP_NAME} v0.1.0
-        </p>
-      </Card>
+      </SettingsGroup>
+
+      <p className="eyebrow" lang="en">
+        {APP_NAME} v0.1.0
+      </p>
     </>
   );
 }

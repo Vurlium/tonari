@@ -295,6 +295,16 @@
   text-orientation: mixed;
 }
 
+/* Overflow rails scroll without a chrome scrollbar interrupting the hairline */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* ── 青海波 seigaiha ──────────────────────────────────────────────
    The overlapping wave scale, traditionally indigo on cream. Density
    is what makes komon look touristy, so this stays under 6% and is
@@ -361,6 +371,24 @@
 [data-skin="yasashi"] button {
   letter-spacing: 0.02em;
   font-weight: 500;
+}
+
+/* ── Motion: card hover lift (1px — barely perceptible, like paper lifting) ─ */
+.tnr-card-hover {
+  transition:
+    border-color 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tnr-card-hover:hover {
+  transform: translateY(-1px);
+}
+
+[data-skin="yasashi"] .tnr-card {
+  transition:
+    border-color 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {

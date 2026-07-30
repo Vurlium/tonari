@@ -18,7 +18,7 @@ export const PERSONAS: Persona[] = [
     name: "Liam",
     city: "London, UK",
     accent: "uk",
-    speed: 3,
+    speed: 2,
     patience: 4,
     personalityJa:
       "落ち着いた話し方。皮肉まじりのユーモア。イギリス英語に慣れたい人向け",
@@ -30,7 +30,7 @@ export const PERSONAS: Persona[] = [
     name: "Aisha",
     city: "Toronto, CA",
     accent: "ca",
-    speed: 2,
+    speed: 1,
     patience: 5,
     personalityJa:
       "ゆっくり、はっきり話す。聞き返しても嫌がらない。初めての人におすすめ",

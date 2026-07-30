@@ -4,12 +4,14 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
 } from "react";
 import { DEV_FLAGS } from "@/lib/config";
 import { activeUser } from "@/lib/fixtures/user";
+import { readStoredProfile, writeStoredProfile } from "@/lib/storage/profile";
 import type { UserProfile } from "@/lib/types";
 
 type DevFlags = typeof DEV_FLAGS;
@@ -45,12 +47,25 @@ export function AppProvider({
   );
   const [devFlags, setDevFlags] = useState<DevFlags>({ ...DEV_FLAGS });
 
+  useEffect(() => {
+    const stored = readStoredProfile();
+    if (stored) {
+      setProfileState(stored);
+      setSilentModeState(stored.silentModeDefault);
+    }
+  }, []);
+
   const setProfile = useCallback((next: UserProfile) => {
     setProfileState(next);
+    writeStoredProfile(next);
   }, []);
 
   const updateProfile = useCallback((patch: Partial<UserProfile>) => {
-    setProfileState((prev) => ({ ...prev, ...patch }));
+    setProfileState((prev) => {
+      const next = { ...prev, ...patch };
+      writeStoredProfile(next);
+      return next;
+    });
   }, []);
 
   const setSilentMode = useCallback((enabled: boolean) => {

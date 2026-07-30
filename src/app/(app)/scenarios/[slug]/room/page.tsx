@@ -13,6 +13,7 @@ import { ConversationTranslationToggle } from "@/components/conversation/Convers
 import { startSession, sendTurn } from "@/lib/services/conversation";
 import { getScenario } from "@/lib/services/scenarios";
 import { getPersona, CONVERSATION_HINTS } from "@/lib/fixtures";
+import { LEVELS } from "@/lib/levels";
 import { useApp } from "@/providers/app-provider";
 import type { ConversationSession, ScenarioGoal } from "@/lib/types";
 
@@ -31,31 +32,44 @@ export default function ScenarioRoomPage() {
   );
 
   useEffect(() => {
+    const tuning = LEVELS[profile.level].tuning;
     getScenario(slug).then((scenario) => {
       startSession({
         kind: "scenario",
         personaId: scenario.personaId,
         scenarioSlug: slug,
-        settings: { speed: 3, hints: "when-stuck", corrections: "inline" },
+        settings: {
+          speed: 3,
+          hints: tuning.hintPolicy,
+          corrections: "inline",
+        },
       }).then((s) => {
         setSession(s);
         setGoals(s.goals);
       });
     });
-  }, [slug]);
+  }, [slug, profile.level]);
 
   const persona = session ? getPersona(session.personaId) : null;
   const userTurns = session?.turns.filter((t) => t.speaker === "user").length ?? 0;
 
-  const handleSend = async (blob: Blob, text?: string) => {
+  const handleSend = async (
+    blob: Blob,
+    text?: string,
+    browserTranscript?: string,
+  ) => {
     if (!session || sending) return;
     setSending(true);
     try {
-      const result = await sendTurn(session.id, { audio: blob, text });
-      setSession({
-        ...session,
-        turns: [...session.turns, result.userTurn, result.partnerTurn],
+      const result = await sendTurn(session.id, {
+        audio: blob,
+        text,
+        browserTranscript,
       });
+      // Use canonical turns from the service — do not re-append (causes duplicate React keys).
+      setSession((prev) =>
+        prev ? { ...prev, turns: result.turns, goals: result.goals } : prev,
+      );
       setGoals(result.goals);
       if (result.shouldEnd) {
         router.push(`/scenarios/${slug}/review?sessionId=${session.id}`);
@@ -94,6 +108,8 @@ export default function ScenarioRoomPage() {
             key={turn.id}
             turn={turn}
             partnerName={persona?.name}
+            personaSpeed={persona?.speed}
+            levelTtsSpeed={LEVELS[profile.level].tuning.ttsSpeed}
             onWordClick={setFeedbackWord}
             showTranslation={showTranslation}
           />
@@ -106,7 +122,9 @@ export default function ScenarioRoomPage() {
       />
       <ChatComposer
         disabled={sending}
-        onSend={(blob) => handleSend(blob)}
+        onSend={(blob, text, browserTranscript) =>
+          handleSend(blob, text, browserTranscript)
+        }
         onTextSend={(text) => handleSend(new Blob(), text)}
       />
       <TurnFeedbackPopover

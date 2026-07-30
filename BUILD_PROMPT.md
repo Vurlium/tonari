@@ -2,7 +2,7 @@
 
 **A Next.js website that teaches Japanese speakers to speak natural, local-sounding English.**
 
-> **You are building UI/UX only.** Every screen, state, and interaction must be real and polished. Every piece of intelligence (speech scoring, AI conversation, naturalness evaluation) must exist as a **typed async stub returning fixture data**. Do not call any external AI API. Do not build a backend, database, or real authentication.
+> **UI/UX is the product.** Every screen, state, and interaction must be real and polished. **Pronunciation scoring and TTS** are wired to live external APIs via Next.js route handlers (see `API_DOCS.md`, `src/app/api/`). **Naturalness evaluation, conversation partner replies, and authentication** remain typed async stubs returning fixture data until LLM/auth backends exist. Do not call OpenAI/Gemini/etc. directly from the client.
 
 ---
 
@@ -19,6 +19,8 @@ Order of work:
 5. Verify against the Definition of Done (Section 15)
 
 Build `/practice/today` first. It contains the pronunciation feedback screen, which is the heart of the product; everything else is scaffolding around it. If time is constrained, the pronunciation feedback screen must still be perfect.
+
+**Live APIs already in this repo:** pronunciation evaluate/resolve, TTS, Groq Whisper STT, and OpenRouter chat/naturalness are wired through `src/app/api/*`. Prefer extending those routes over re-stubbing Section 10 procedures that are already live.
 
 Naming: the product is called **Tonari** (隣 — "next door", "the person beside you"). The name must be defined once in `lib/config.ts` as `APP_NAME` and referenced everywhere, never hardcoded, so it can be renamed in one edit. Alternative names, if the owner asks later: Nagare (流れ), Nichijō (日常), Sanma, Rinjin.
 
@@ -65,17 +67,33 @@ A user can score 95 on clarity and 40 on naturalness ("I would like to purchase 
 - Never shame the user for katakana English. Frame it as a habit the app helps unlearn.
 - No mascot. No cartoon owl. This is for adults, many of them working professionals.
 
+### Who this is for / Who this is not for
+
+**For:** Working Japanese professionals and adults abroad who can already read English but freeze when speaking; people who sound textbook-correct; people who need repair phrases when they don't understand.
+
+**Not for:** Beginners learning English from zero; children / speech therapy; pure TOEIC reading/listening prep; multi-language hobbyists; enterprise admin / team analytics (see Section 14 Non-goals).
+
+### Exam positioning (locked)
+
+Tonari is not an exam-prep product. Pricing and marketing may say: speaking practice can help TOEIC/IELTS/TOEFL *speaking* confidence as a side effect. Do not build exam question modules.
+
+### Enterprise positioning (locked)
+
+"Enterprise" in strategy docs means the *audience* (white-collar English at work), not a second SaaS. Do not build manager dashboards, org seats, group challenges, or SSO unless a paid B2B pilot exists. Industry vocab = future Coach/Premium *content packs*, not a new app.
+
 ---
 
 ## 2. Target user
 
 Design for this person. When a UI decision is ambiguous, ask what she would want.
 
+Marketing audience maps may list exam students, speech-therapy patients, language enthusiasts, or enterprise SaaS buyers — **only Yuki and Kenji drive UI decisions**. Therapy and enthusiasts are out of scope. "Enterprise" maps to Kenji-style work scenarios inside B2C Tonari, not a B2B admin product.
+
 **Primary: Yuki, 29, Tokyo → Seattle**
 Software engineer, moved abroad eight months ago for work. TOEIC 850. Reads English docs all day without trouble. In standup she rehearses her sentence three times in her head before speaking, and by the time she's ready the topic has moved on. Her team is friendly but she is not in the jokes. She practices on her phone on the train and in the ten minutes before bed. She does not want a game. She wants to stop feeling like a guest.
 
 **Secondary: Kenji, 42, Osaka**
-Sales manager, newly assigned to overseas accounts. Video calls in English weekly. Confident in content, insecure in delivery. Needs business register and phone/video-call practice specifically.
+Sales manager, newly assigned to overseas accounts. Video calls in English weekly. Confident in content, insecure in delivery. Needs business register and phone/video-call practice specifically — delivered as **work scenarios** (standup, client small talk, clarify-on-call, presentation Q&A), not dashboards or certification.
 
 **Tertiary: Mao, 21, Fukuoka**
 University student preparing for a year abroad. Wants casual, social, "how do young people actually talk" English. Highest tolerance for gamification.
@@ -103,8 +121,8 @@ Design implications:
 | Fonts | **next/font** (Google) | Zen Kaku Gothic New, Inter, Zen Old Mincho |
 | State | React local state + **React Context** for session, locale, and user profile | No Redux. No Zustand unless a screen genuinely cannot work without it |
 | Data | Fixtures in `src/lib/fixtures/` behind typed service stubs in `src/lib/services/` | Section 10 |
-| Audio in | **`MediaRecorder` + Web Audio API** — real microphone capture, real live waveform | Scoring is mocked |
-| Audio out | **`<audio>` with fixture files, and `SpeechSynthesisUtterance` as fallback** | If no audio asset exists, fall back to browser TTS so the button is never dead |
+| Audio in | **`MediaRecorder` + Web Audio API** — real microphone capture, real live waveform | Live GOP scoring via `/api/pronunciation/evaluate`; fixture fallback when `USE_LIVE_APIS=false` |
+| Audio out | **Live TTS via `/api/tts`**, fixture URLs if present, **`SpeechSynthesisUtterance` as last fallback** | Never leave a play button dead; ignore missing `/audio/*` fixture paths |
 | Rendering | Client components where interactivity demands it; server components for static shells | |
 | Package manager | npm | |
 
@@ -468,17 +486,20 @@ For each page: purpose, layout top to bottom, components used, and states. Build
 
 All copy in Japanese, with a `LocaleToggle` in the header.
 
+Config: `APP_HEADLINE` = 「通じる英語から、"自然な"英語へ。」 and `APP_SUBLINE` = 「発音と言い回しを直して、隣にいる人と普通に話せるようになる。」 — **must not** duplicate the headline as the sub-line.
+
 Sections, top to bottom:
 
-1. **Hero** — display serif headline 「通じる英語から、"自然な"英語へ。」 sub-line 「発音と言い回しを直して、隣にいる人と普通に話せるようになる。」 Two buttons: primary 「無料で発音を診断する」→ `/demo`, secondary ghost 「仕組みを見る」→ `/about`. Right side (or below on mobile) a static mock of the pronunciation result screen — reuse the real components with fixture data, not an image.
+1. **Hero** — display serif headline from `APP_HEADLINE`. Sub-line from `APP_SUBLINE` (belonging sentence — never copy the headline). Two buttons: primary 「無料で発音を診断する」→ `/demo`, secondary ghost 「仕組みを見る」→ `/about`. Under the CTAs, a short **who-for** line: 「すでに英語は読める人向け。子ども向け・試験の読解対策ではありません。」 Right side (or below on mobile) a static mock of the pronunciation result screen — reuse the real components with fixture data, not an image.
 2. **The problem** — three cards: 「読めるのに、話せない」「通じるけど、教科書っぽい」「間違いを誰も直してくれない」. Each with one sentence and a small line illustration.
 3. **How it works** — three numbered steps with screenshots built from real components: 話す → 音ごとに採点 → 自然な言い方に直す.
-4. **The two-axis demo** — an interactive strip: two example sentences ("I would like to purchase a coffee" vs "Can I get a coffee?") each with a live `ScoreDialPair` showing high clarity / low naturalness versus high both. This is the single most persuasive element on the page. Make it good.
-5. **Sound Lab teaser** — the `MasteryGrid` with fixture data, headline 「日本語話者がつまずく 18 の音を、ひとつずつ」.
-6. **Daily habit** — `StreakRing` plus a line about 5-minute sessions.
-7. **Testimonials** — three, clearly marked as placeholder content with `TODO` comments so nobody ships fake reviews.
-8. **Pricing preview** — three cards linking to `/pricing`.
-9. **Final CTA** plus footer (links: 使い方, 料金, 会社概要, プライバシー, 利用規約 — all can be `/about` or `#` with a `TODO`).
+4. **Confidence / repair teaser** — short band explaining that Talk includes 「わからない」→ repair phrases so the user can recover when conversation breaks. Link to `/talk` or `/about`.
+5. **The two-axis demo** — an interactive strip: two example sentences ("I would like to purchase a coffee" vs "Can I get a coffee?") each with a live `ScoreDialPair` showing high clarity / low naturalness versus high both. This is the single most persuasive element on the page. Make it good.
+6. **Sound Lab teaser** — the `MasteryGrid` with fixture data, headline 「日本語話者がつまずく 18 の音を、ひとつずつ」.
+7. **Daily habit** — `StreakRing` plus a line about 5-minute sessions.
+8. **Testimonials** — omit invented quotes. Either remove the Voices section, or show an honest 「利用者の声は準備中」 empty state with a `TODO`. Never ship fake reviews as real social proof.
+9. **Pricing preview** — three cards linking to `/pricing`.
+10. **Final CTA** plus footer (links: 使い方, 料金, 会社概要, プライバシー, 利用規約 — all can be `/about` or `#` with a `TODO`).
 
 Responsive: hero stacks on mobile, section rhythm `py-16 md:py-24`, everything fades in on scroll at 250ms with a small rise (respect reduced motion).
 
@@ -685,9 +706,13 @@ Three tiers, monthly/annual toggle with an annual discount badge, JPY pricing.
 
 Below: a feature comparison table, then an FAQ accordion (5 to 6 questions in Japanese covering data privacy of voice recordings, cancellation, whether it works for TOEIC, and whether a mic is required). CTA buttons route to `/signup`.
 
+**TOEIC / exam FAQ (locked soft wording):** 「読解・リスニングの試験対策アプリではありません。口が動く練習は、スピーキング試験の自信にもつながることがあります。」 Do not claim Tonari is exam prep; do not hard-reject speaking-section side benefits.
+
 ### 7.20 `/about` — Method
 
 A short, credible explanation of *why* the approach works: mora-timing versus stress-timing, the katakana interference problem, why comprehensible-but-unnatural is a real barrier, and how the two-axis scoring maps to it. Diagrams built from real components. This page exists because the target user is educated and skeptical, and it converts.
+
+Must also include: (1) a short **belonging** paragraph on 隣 — blending in with the people next to you, not collecting certificates; (2) a short **repair / confidence** paragraph on recovering when you don't understand (「わからない」→ repair phrases in Talk).
 
 ### 7.21 `/login`, `/signup`, `/forgot`, `not-found`
 
@@ -1483,13 +1508,19 @@ For each group also write `articulationJa` (max 3 numbered steps), `exampleWords
 
 Avatars are initials-in-a-circle placeholders in indigo tints — do not use stock photos.
 
-### 11.3 Scenarios (`scenarios.ts`) — 14 entries
+### 11.3 Scenarios (`scenarios.ts`) — 14+ work/abroad entries
+
+Keep the original 14. Also require these **work/abroad** scenarios (add if missing; mark 1–2 `featured: true` so home/scenarios surfaces them for Kenji/Yuki):
 
 | slug | titleJa | situationEn | category | register | level | min | persona |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `cafe-order` | カフェで注文する | Ordering at a busy coffee shop | dining | casual | A2 | 3 | emma |
 | `neighbor-chat` | 近所の人と立ち話 | Chatting with a neighbour about bin day | daily | casual | A2 | 4 | mia |
-| `standup-update` | 朝会で進捗を話す | Giving a daily standup update | work | business | B1 | 4 | daniel |
+| `standup-update` | スタンドアップで進捗を伝える | Giving a daily standup update | work | business | B1 | 4 | daniel |
+| `client-small-talk` | 取引先との短い雑談 | Pre-meeting small talk with a client | work | polite | B1 | 4 | daniel |
+| `video-call-clarify` | オンライン会議で聞き返す | Repair and clarification on a video call | work | polite | B1 | 5 | aisha |
+| `presentation-qa` | 発表後の質問に答える | Answering short Q&A after a presentation | work | business | B2 | 5 | daniel |
+| `office-cafe` | オフィス近くのカフェ | Casual work-adjacent chat near the office | work | casual | B1 | 4 | emma |
 | `office-smalltalk` | 給湯室の雑談 | Small talk in the office kitchen | work | casual | B1 | 4 | emma |
 | `one-on-one` | 上司との1on1 | A 1-on-1 with your manager | work | polite | B2 | 6 | daniel |
 | `dinner-with-friends` | 友達との食事 | Dinner with friends, splitting the bill | social | casual | B1 | 5 | mia |
@@ -1502,7 +1533,7 @@ Avatars are initials-in-a-circle placeholders in indigo tints — do not use sto
 | `job-interview` | 面接を受ける | A job interview, behavioural questions | work | business | C1 | 8 | liam |
 | `meetup-networking` | 勉強会で名刺交換 | Networking at a tech meetup | social | casual | B2 | 5 | emma |
 
-`phone-appointment` is marked ハードモード in the UI: no visual cues, audio only. `neighbor-chat` should be surfaced prominently — it is the purest expression of "merge with local".
+`phone-appointment` is marked ハードモード in the UI: no visual cues, audio only. `neighbor-chat` should be surfaced prominently — it is the purest expression of "merge with local". Work scenarios (`standup-update`, `client-small-talk`, `video-call-clarify`, `presentation-qa`, `office-cafe`) must include at least one repair phrase in `keyPhrases` where conversation can break.
 
 Example full entry:
 
@@ -1644,17 +1675,22 @@ Note: 通じる and 自然さ translate as "Clarity" and "Naturalness" in the En
 Explicit scope fence. Doing any of these is a failure, not a bonus.
 
 - **No real authentication.** No NextAuth, no Supabase, no session cookies, no password hashing. `auth.ts` stubs only.
-- **No database, no ORM, no migrations, no API routes** that do real work. `sessionStorage` for resumability is the only persistence.
-- **No AI or speech API calls.** No OpenAI, Gemini, Whisper, Azure Speech, Google STT/TTS, ElevenLabs. No API keys anywhere in the repo, no `.env` entries for them. Browser `SpeechSynthesis` is allowed as the audio-out fallback only.
-- **Do not implement the procedures in Section 10.** Write the comment block and return the fixture. Resist the urge to "helpfully" wire up a real model.
+- **No database, no ORM, no migrations.** Client persistence is `localStorage` / `sessionStorage` only. Server **proxy** API routes for pronunciation, TTS, STT, and OpenRouter are allowed (see below); do not invent a general-purpose backend.
+- **Pronunciation & TTS:** Live GOP evaluation and TTS are proxied through `src/app/api/pronunciation/*` and `src/app/api/tts`. Configure `PRONUNCIATION_API_URL` and `TTS_API_URL` in `.env.local` (server-only). Client falls back to fixtures when `USE_LIVE_APIS=false` or the API is unreachable. Browser `SpeechSynthesis` remains the TTS fallback when the route handler fails.
+- **STT / conversation LLM:** Groq Whisper and OpenRouter are proxied server-side when keys exist. Do not call those providers from the browser. Do not add competing STT/TTS vendor SDKs.
+- **Still stubbed where not wired:** auth, payments. Prefer extending existing live services over re-mocking them.
 - **No payments.** `/pricing` CTAs route to `/signup`. No Stripe.
 - **No analytics, telemetry, cookie banners, or third-party scripts.**
 - **No i18n library, no Redux, no tRPC, no state machine library, no CSS-in-JS.**
 - **No mascot, no cartoon illustrations, no confetti.** One restrained streak animation is the ceiling.
 - **No katakana pronunciation guides** (Section 6.6). This is the single most important content constraint in the document.
-- **No fake testimonials or invented statistics presented as real.** Placeholder content must be marked with a `TODO` comment.
+- **No fake testimonials or invented statistics presented as real.** Omit the section or show an honest empty/"coming soon" state with a `TODO`. Never invent quotes as social proof.
 - **Do not collapse clarity and naturalness into one score** anywhere, including on the landing page and in list rows.
 - **Do not skip layout slots** for missing assets (mouth diagrams, scenario illustrations, avatars). Render a labelled placeholder of the correct dimensions.
+- **No separate enterprise / B2B admin product** (team dashboard, SSO, org billing, group challenges). Professional *audience* is served inside B2C Tonari via work scenarios.
+- **No speech-therapy / children’s / SLP portal features.**
+- **No multi-language learning platform expansion** (Tonari is JP→English belonging).
+- **No full IELTS/TOEFL/TOEIC question-bank modules.** Soft speaking-side-effect copy only.
 
 ---
 
@@ -1749,7 +1785,7 @@ Self-verify against every line before declaring the build complete.
 
 ### Scope discipline
 
-- [ ] Zero external AI, speech, or payment API calls; no API keys in the repo
+- [ ] Pronunciation scoring and reference TTS use live APIs (or fixture fallback); naturalness/conversation remain stubbed; no LLM API keys in the repo
 - [ ] All Section 10 procedures are documented in comments and unimplemented
 - [ ] Every non-goal in Section 14 respected
 

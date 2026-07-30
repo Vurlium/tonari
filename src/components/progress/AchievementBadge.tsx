@@ -1,5 +1,6 @@
 "use client";
 
+import { FadeUp } from "@/components/motion/Reveal";
 import { Lock } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
@@ -23,7 +24,7 @@ export function AchievementBadge({
       : 0;
 
   return (
-    <div
+    <FadeUp
       className={cn(
         "flex items-start gap-3 rounded-xl border border-border bg-surface p-4",
         !unlocked && "opacity-70",
@@ -59,6 +60,6 @@ export function AchievementBadge({
           </div>
         ) : null}
       </div>
-    </div>
+    </FadeUp>
   );
 }

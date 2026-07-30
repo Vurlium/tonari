@@ -97,20 +97,31 @@ function ScoreDial({
 
 interface ScoreDialPairProps {
   clarity: Score | null;
-  naturalness: Score | null;
+  naturalness?: Score | null;
+  /** When set, replaces the naturalness dial with detail (phoneme precision). */
+  detail?: Score | null;
   clarityDelta?: number;
   naturalnessDelta?: number;
+  detailDelta?: number;
   className?: string;
 }
 
 export function ScoreDialPair({
   clarity,
-  naturalness,
+  naturalness = null,
+  detail = null,
   clarityDelta,
   naturalnessDelta,
+  detailDelta,
   className,
 }: ScoreDialPairProps) {
   const { t } = useT();
+
+  const rightScore = detail !== null ? detail : naturalness;
+  const rightLabel =
+    detail !== null ? "精度" : t("scores.naturalness");
+  const rightDelta = detail !== null ? detailDelta : naturalnessDelta;
+  const rightColor = detail !== null ? "text-indigo" : "text-indigo";
 
   const clarityVerdict =
     clarity === null
@@ -121,17 +132,27 @@ export function ScoreDialPair({
           ? t("scores.clarityOk")
           : t("scores.clarityPoor");
 
-  const naturalVerdict =
-    naturalness === null
+  const rightVerdict =
+    rightScore === null
       ? ""
-      : naturalness >= 85
-        ? t("scores.naturalGood")
-        : naturalness >= 65
-          ? t("scores.naturalOk")
-          : t("scores.naturalPoor");
+      : rightScore >= 85
+        ? detail !== null
+          ? "音の精度が高い"
+          : t("scores.naturalGood")
+        : rightScore >= 65
+          ? detail !== null
+            ? "おおむね正確"
+            : t("scores.naturalOk")
+          : detail !== null
+            ? "細部に課題あり"
+            : t("scores.naturalPoor");
 
   const showInsight =
-    clarity !== null && naturalness !== null && clarity >= 75 && naturalness < 65;
+    detail === null &&
+    clarity !== null &&
+    naturalness !== null &&
+    clarity >= 75 &&
+    naturalness < 65;
 
   return (
     <div className={cn("space-y-3", className)}>
@@ -149,14 +170,14 @@ export function ScoreDialPair({
             {t("scores.unavailable")}
           </div>
         )}
-        {naturalness !== null ? (
+        {rightScore !== null ? (
           <ScoreDial
-            label={t("scores.naturalness")}
-            score={naturalness}
-            verdict={naturalVerdict}
-            delta={naturalnessDelta}
+            label={rightLabel}
+            score={rightScore}
+            verdict={rightVerdict}
+            delta={rightDelta}
             delay={0.1}
-            colorClass="text-indigo"
+            colorClass={rightColor}
           />
         ) : (
           <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-border bg-surface p-4 text-sm text-ink-3">

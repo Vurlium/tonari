@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { SessionShell } from "@/components/layout/SessionShell";
@@ -9,7 +10,9 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { completeOnboarding } from "@/lib/services/profile";
 import { ACCENTS, DEFAULT_TARGET_ACCENT } from "@/lib/accents";
-import type { Accent, Goal, Level } from "@/lib/types";
+import { LevelTabBar } from "@/components/common/LevelTabBar";
+import type { Level } from "@/lib/levels";
+import type { Accent, Goal } from "@/lib/types";
 
 const GOALS: { id: Goal; label: string }[] = [
   { id: "work", label: "仕事で使う" },
@@ -19,22 +22,39 @@ const GOALS: { id: Goal; label: string }[] = [
   { id: "travel", label: "旅行" },
 ];
 
-const LEVELS: { id: Level; label: string; desc: string }[] = [
-  { id: "A2", label: "A2", desc: "簡単なやりとりができる" },
-  { id: "B1", label: "B1", desc: "日常の話題ならなんとかなる" },
-  { id: "B2", label: "B2", desc: "仕事や議論もできる" },
-  { id: "C1", label: "C1", desc: "ほぼネイティブに近い" },
-];
-
 const INTERESTS = ["テック", "ビジネス", "料理", "旅行", "スポーツ", "音楽", "ゲーム", "日常"];
 
 const TOTAL_STEPS = 6;
+
+function StepHeading({
+  en,
+  sub,
+  children,
+}: {
+  en: string;
+  sub?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <header className="border-b border-border pb-4">
+      <p className="eyebrow" lang="en">
+        {en}
+      </p>
+      <h1 className="mt-2 font-display text-xl leading-snug text-ink">
+        {children}
+      </h1>
+      {sub ? (
+        <p className="mt-2 text-sm leading-relaxed text-ink-2">{sub}</p>
+      ) : null}
+    </header>
+  );
+}
 
 export default function OnboardingPage() {
   const router = useRouter();
   const [step, setStep] = useState(0);
   const [goals, setGoals] = useState<Goal[]>([]);
-  const [level, setLevel] = useState<Level>("B1");
+  const [level, setLevel] = useState<Level>("A2H");
   const [targetAccent, setTargetAccent] = useState<Accent>(DEFAULT_TARGET_ACCENT);
   const [interests, setInterests] = useState<string[]>([]);
   const [minutes, setMinutes] = useState<3 | 5 | 10>(5);
@@ -103,8 +123,9 @@ export default function OnboardingPage() {
 
       {step === 0 ? (
         <>
-          <h1 className="text-xl font-semibold">目標は？</h1>
-          <p className="mt-1 text-sm text-ink-2">複数選べます</p>
+          <StepHeading en="Your goal" sub="複数選べます">
+            目標は？
+          </StepHeading>
           <div className="mt-6 grid gap-2">
             {GOALS.map((g) => (
               <Card
@@ -127,28 +148,30 @@ export default function OnboardingPage() {
 
       {step === 1 ? (
         <>
-          <h1 className="text-xl font-semibold">レベル</h1>
-          <div className="mt-6 space-y-2">
-            {LEVELS.map((l) => (
-              <Card
-                key={l.id}
-                className={`cursor-pointer ${level === l.id ? "border-indigo bg-indigo-50" : ""}`}
-                onClick={() => setLevel(l.id)}
-              >
-                <p className="font-medium">{l.label}</p>
-                <p className="text-sm text-ink-2">{l.desc}</p>
-              </Card>
-            ))}
+          <StepHeading en="Level" sub="英検目安も参考に">
+            レベル
+          </StepHeading>
+          <div className="mt-4">
+            <LevelTabBar
+              value={level}
+              onChange={setLevel}
+              showPlacementLink={false}
+            />
           </div>
+          <Button variant="secondary" className="mt-4 w-full" asChild>
+            <Link href="/placement?from=onboarding">発音テストで測る</Link>
+          </Button>
         </>
       ) : null}
 
       {step === 2 ? (
         <>
-          <h1 className="text-xl font-semibold">どの英語を目指す？</h1>
-          <p className="mt-1 text-sm text-ink-2">
-            発音の採点基準になります。あとから変更できます
-          </p>
+          <StepHeading
+            en="Target variety"
+            sub="発音の採点基準になります。あとから変更できます"
+          >
+            どの英語を目指す？
+          </StepHeading>
           <div className="mt-6 space-y-2">
             {ACCENTS.map((a) => (
               <Card
@@ -176,7 +199,7 @@ export default function OnboardingPage() {
 
       {step === 3 ? (
         <>
-          <h1 className="text-xl font-semibold">興味</h1>
+          <StepHeading en="Interests">興味</StepHeading>
           <div className="mt-6 flex flex-wrap gap-2">
             {INTERESTS.map((i) => (
               <Button
@@ -198,8 +221,8 @@ export default function OnboardingPage() {
 
       {step === 4 ? (
         <>
-          <h1 className="text-xl font-semibold">マイクテスト</h1>
-          <p className="mt-2 font-en text-lg" lang="en">
+          <StepHeading en="Mic check">マイクテスト</StepHeading>
+          <p className="mt-6 font-en text-lg" lang="en">
             Hello, nice to meet you.
           </p>
           <div className="mt-6">
@@ -216,7 +239,7 @@ export default function OnboardingPage() {
 
       {step === 5 ? (
         <>
-          <h1 className="text-xl font-semibold">習慣</h1>
+          <StepHeading en="Daily habit">習慣</StepHeading>
           <div className="mt-6 flex gap-2">
             {([3, 5, 10] as const).map((m) => (
               <Button

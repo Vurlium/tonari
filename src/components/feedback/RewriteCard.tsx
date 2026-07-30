@@ -1,6 +1,7 @@
 "use client";
 
 import { Volume2 } from "lucide-react";
+import { FadeUp } from "@/components/motion/Reveal";
 import { Button } from "@/components/ui/button";
 import type { Rewrite } from "@/lib/types";
 import { registerLabelJa } from "@/lib/utils";
@@ -25,7 +26,7 @@ export function RewriteCard({
   };
 
   return (
-    <div className="rounded-xl border border-border bg-surface p-4">
+    <FadeUp className="rounded-xl border border-border bg-surface p-4">
       {userSaid ? (
         <p className="text-sm text-ink-2">
           あなた:{" "}
@@ -58,6 +59,6 @@ export function RewriteCard({
           ) : null}
         </div>
       ) : null}
-    </div>
+    </FadeUp>
   );
 }
